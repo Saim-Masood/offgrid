@@ -2,12 +2,12 @@
 
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
-**Now:** Claude built stages 0 to 13 on the branch `build-offgrid`. All 97 tests pass. Not merged, not pushed
+**Now:** Claude built stages 0 to 13 on the branch `build-offgrid`. All 97 tests pass. Pushed to https://github.com/Saim-Masood/offgrid, not merged
 **Next action:** close the browser, then finish the practice run: `$env:OFFGRID_WORK="work/try-3"; uv run python -m evals.run harness`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
 | --- | --- | --- | --- |
-| 0 Foundation | Tue 29 Dec | | Setup done. Not on GitHub yet |
+| 0 Foundation | Tue 29 Dec | | Setup done. On GitHub since 27 Dec |
 | 1 Local model | Thu 31 Dec | | Built. Proxy leak found and closed |
 | 2 Agent loop | Sat 2 Jan | | Built |
 | 3 Tools | Tue 5 Jan | | Built. Search by meaning alone |
@@ -19,7 +19,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 | 9 Evals | Tue 19 Jan | | Scoring built. Practice 2 of 10 bills. **Test set not run** |
 | 10 Photos | Thu 21 Jan | | Built. No real photo tried yet |
 | 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
-| 12 Pipeline | Sun 24 Jan | | Written and scanned here. Has never run on GitHub |
+| 12 Pipeline | Sun 24 Jan | | All three jobs passed on GitHub, first run. `main` is not protected yet, and the attack on the gate is not done |
 | 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
