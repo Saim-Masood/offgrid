@@ -269,6 +269,11 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 **What broke:** the photo tests failed at first with "broken data stream". Pillow tries to jump around in its input, and a Windows pipe says that it can when it cannot. Reading everything into memory first fixed it.
 
+**Tested in real Docker** (the given tests use a stand-in): a PDF, and photos of 12, 50 and 108 megapixels. Two things broke:
+
+- **The 108-megapixel photo** did not fit in the sandbox's memory. Now `draft` decodes it at a smaller size from the start. That also made the others faster.
+- **One broken PDF stopped the whole folder.** A supplier could have blocked every check with one bad file. Now it says `CANNOT BE OPENED, check it yourself` and goes on with the others. It is reported, not hidden: a skipped bill must be seen.
+
 **Not proven:** no real handwritten bill has been photographed yet. That needs you, paper and a phone.
 
 ---
@@ -376,9 +381,11 @@ There was no finding, because 7,140 is less than the "fair" price of rice. If th
 
 **Memory is the real limit of this laptop.** The model needs almost 4 GB and Docker up to 2 GB. With a browser using 4 GB, the laptop ran out, and I had to stop the run. I also tried to keep both models in memory. One step became faster (70 seconds, not 120), but the laptop could not carry it, so I dropped the idea.
 
-## Seven tests worth adding
+## Nine tests worth adding
 
 `tests/` is locked for Claude, so these wait for you. Save them as `tests/test_12_holes.py`. I ran them in a temporary folder and they pass. Each hole was open while all 97 original tests passed.
+
+One of them replaces a weak test. `test_attacks_fail` calls `http://1.1.1.1` to prove that the internet is blocked. But that site answers "403 Forbidden", and the test accepts any error as "blocked". I removed `--network=none` in a private copy, and **that test still passed**. The lock works (the test that looks for its name failed, and `example.com` cannot be reached), but the attack test proved nothing. **To trust a test, break the thing it protects and watch it fail.**
 
 <details><summary>The code</summary>
 
@@ -390,7 +397,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from offgrid import cli, config, journal, sandbox
+from offgrid import cli, config, inbox, journal, sandbox
 from offgrid.case import Bill, Case
 from offgrid.model import ModelError, Ollama
 from offgrid.tools import Tools
@@ -465,6 +472,20 @@ def test_a_line_without_a_problem_still_shows_its_match(price_list):
     rows = cli.matches(tools.case, price_list.by_id)
     assert "Noor Sabun 100g -> Noor Soap 100 g  fair 960  charged 960" in rows[0]
     assert "NO MATCH" in rows[1]
+
+
+@needs_docker
+def test_the_internet_is_really_out_of_reach():
+    """http://1.1.1.1 answers "403 Forbidden", which is an error too, so it passes with the internet open."""
+    with pytest.raises(sandbox.SandboxError, match="URLError"):
+        sandbox.run("import urllib.request; urllib.request.urlopen('http://1.1.1.1', timeout=3)")
+
+
+def test_one_broken_file_does_not_stop_the_others(tmp_path, no_docker, capsys):
+    (tmp_path / "a.pdf").write_bytes(b"%PDF-evil")
+    (tmp_path / "b.txt").write_text(BILL, encoding="utf-8")
+    assert [bill.id for bill in inbox.load(tmp_path, None)] == ["b"]
+    assert "a.pdf  CANNOT BE OPENED" in capsys.readouterr().out
 ```
 
 </details>

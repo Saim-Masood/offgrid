@@ -15,7 +15,9 @@ print("\\n".join(page.extract_text(extraction_mode="layout") for page in pages))
 CLEAN_PHOTO = """
 import io, sys
 from PIL import Image, ImageOps
-photo = ImageOps.exif_transpose(Image.open(io.BytesIO(sys.stdin.buffer.read()))).convert("RGB")
+photo = Image.open(io.BytesIO(sys.stdin.buffer.read()))
+photo.draft("RGB", (1400, 1400))  # decode it small: 108 megapixels do not fit in the sandbox
+photo = ImageOps.exif_transpose(photo).convert("RGB")
 photo.thumbnail((1000, 1400))
 clean = Image.new("RGB", photo.size)
 clean.paste(photo)
@@ -63,4 +65,11 @@ def open_bill(path, model):
 
 def load(folder, model):
     kinds = (".txt", ".pdf", *PHOTOS)
-    return [open_bill(path, model) for path in sorted(folder.iterdir()) if path.suffix.lower() in kinds]
+    bills = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() in kinds:
+            try:
+                bills.append(open_bill(path, model))
+            except sandbox.SandboxError:  # one broken file must not stop the check of all the others
+                print(f"{path.name}  CANNOT BE OPENED, check it yourself")
+    return bills

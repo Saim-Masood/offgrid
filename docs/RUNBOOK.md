@@ -34,6 +34,7 @@ Check anything marked `NOT FINISHED` by hand.
 | `no answer from Ollama` | Start Ollama. Run the same command again |
 | `Docker is not ready` | Start Docker Desktop, wait a minute, run `offgrid doctor --fix`, then run again |
 | `NOT FINISHED, check it yourself` | Check that bill by hand. Running it again gives the same answer |
+| `CANNOT BE OPENED` | The file is broken, or not a real PDF or photo. Check that bill by hand and ask for a new copy |
 | A number looks wrong on a photo | Trust the paper. Take a new photo in better light |
 | `Refused: ... is not this computer` | Someone changed a setting. Bills would have left the laptop. Remove `OFFGRID_OLLAMA` |
 

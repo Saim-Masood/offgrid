@@ -17,9 +17,9 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 | 7 Crash recovery | Thu 14 Jan | | Built, with the match list. Run id fixed |
 | 8 Tracing | Fri 15 Jan | | Built |
 | 9 Evals | Tue 19 Jan | | Scoring built. Practice 2 of 10 bills. **Test set not run** |
-| 10 Photos | Thu 21 Jan | | Built. No real photo tried yet |
+| 10 Photos | Thu 21 Jan | | Built. Works in real Docker up to 108 MP. No real bill photographed yet |
 | 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
-| 12 Pipeline | Sun 24 Jan | | All three jobs passed on GitHub, first run. `main` is not protected yet, and the attack on the gate is not done |
+| 12 Pipeline | Sun 24 Jan | | All three jobs passed on GitHub, first run. `main` is not protected yet, and the gate refused three removed locks in a private copy, not yet in a pull request |
 | 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
@@ -33,7 +33,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
 - About 5.5 minutes a bill, the target is 5
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
-- Seven extra tests are in `WALKTHROUGH.md`. You must copy them into `tests/`
+- Nine extra tests are in `WALKTHROUGH.md`. You must copy them into `tests/`
 
 ## What I still find hard
 
