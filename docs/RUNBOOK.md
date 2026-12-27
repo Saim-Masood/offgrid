@@ -19,10 +19,12 @@ Check anything marked `NOT FINISHED` by hand.
 
 | Job | Command |
 | --- | --- |
-| Install | `uv tool install git+https://github.com/<you>/offgrid`, then `offgrid doctor --fix` |
+| Install | `uv tool install git+https://github.com/Saim-Masood/offgrid`, then `offgrid doctor --fix` |
 | Update | `uv tool upgrade offgrid` |
-| Go back | `uv tool install --force git+https://github.com/<you>/offgrid@v1.0.0` |
+| Go back | `uv tool install --force git+https://github.com/Saim-Masood/offgrid@v1.0.0` |
 | Back up | Copy the `private` folder to a USB stick. It also holds your decisions |
+
+**Before a long run:** close the browser. The model needs 4 GB and Docker up to 2 GB.
 
 ## When something goes wrong
 

@@ -2,34 +2,41 @@
 
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
-**Now:** stage 0, not started
-**Next action:** Part 1 of `docs/stages/00-foundation.md`
+**Now:** Claude built stages 0 to 13 on the branch `build-offgrid`. All 97 tests pass. Not merged, not pushed
+**Next action:** close the browser, then finish the practice run: `$env:OFFGRID_WORK="work/try-3"; uv run python -m evals.run harness`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
 | --- | --- | --- | --- |
-| 0 Foundation | Tue 29 Dec | | |
-| 1 Local model | Thu 31 Dec | | |
-| 2 Agent loop | Sat 2 Jan | | |
-| 3 Tools | Tue 5 Jan | | |
-| 4 Sandbox | Fri 8 Jan | | |
-| 5 Checks | Sun 10 Jan | | |
-| 6 Approval | Tue 12 Jan | | |
-| 7 Crash recovery | Thu 14 Jan | | |
-| 8 Tracing | Fri 15 Jan | | |
-| 9 Evals | Tue 19 Jan | | |
-| 10 Photos | Thu 21 Jan | | |
-| 11 MCP | Fri 22 Jan | | |
-| 12 Pipeline | Sun 24 Jan | | |
-| 13 Deploy | Sun 31 Jan | | |
+| 0 Foundation | Tue 29 Dec | | Setup done. Not on GitHub yet |
+| 1 Local model | Thu 31 Dec | | Built. Proxy leak found and closed |
+| 2 Agent loop | Sat 2 Jan | | Built |
+| 3 Tools | Tue 5 Jan | | Built. Search by meaning alone |
+| 4 Sandbox | Fri 8 Jan | | Built. Endless printing and closed Docker fixed |
+| 5 Checks | Sun 10 Jan | | Built |
+| 6 Approval | Tue 12 Jan | | Built. You have not tried `offgrid review` yet |
+| 7 Crash recovery | Thu 14 Jan | | Built, with the match list. Run id fixed |
+| 8 Tracing | Fri 15 Jan | | Built |
+| 9 Evals | Tue 19 Jan | | Scoring built. Practice 2 of 10 bills. **Test set not run** |
+| 10 Photos | Thu 21 Jan | | Built. No real photo tried yet |
+| 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
+| 12 Pipeline | Sun 24 Jan | | Written and scanned here. Has never run on GitHub |
+| 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
 
-(date, decision, reason)
+- 27 Dec 2026: Claude writes the code and explains it in `WALKTHROUGH.md`. Before, you were to write it
+- 27 Dec 2026: show every match (note 4), and search by meaning alone (note 5)
+- 27 Dec 2026: one Ollama model in memory. Two did not fit next to a browser
 
 ## Known problems
 
-(what is wrong, and which stage will fix it)
+- The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
+- About 5.5 minutes a bill, the target is 5
+- `print(1)` passes as a fair price. "Bill sent again" knows only one folder
+- Seven extra tests are in `WALKTHROUGH.md`. You must copy them into `tests/`
 
 ## What I still find hard
 
-(so Claude can come back to it)
+- Why the sandbox needs no code scan
+- Fail closed: stop and say why
+- Why an approval belongs to exact words
