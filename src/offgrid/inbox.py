@@ -1,5 +1,7 @@
 import csv
+import hashlib
 
+from . import config, sandbox
 from .case import Bill, money, plain
 
 READ_PDF = """
@@ -11,7 +13,13 @@ print("\\n".join(page.extract_text(extraction_mode="layout") for page in pages))
 """
 # Turns the photo the right way up, shrinks it, and drops hidden data such as the shop's location.
 CLEAN_PHOTO = """
-raise NotImplementedError("stage 10: Pillow code that reads stdin and writes a clean JPEG to stdout")
+import io, sys
+from PIL import Image, ImageOps
+photo = ImageOps.exif_transpose(Image.open(io.BytesIO(sys.stdin.buffer.read()))).convert("RGB")
+photo.thumbnail((1000, 1400))
+clean = Image.new("RGB", photo.size)
+clean.paste(photo)
+clean.save(sys.stdout.buffer, "JPEG")
 """
 PHOTOS = (".jpg", ".jpeg", ".png")
 
@@ -27,7 +35,17 @@ def read_text(path, model):
     """
     if path.suffix.lower() == ".txt":
         return path.read_text(encoding="utf-8")
-    raise NotImplementedError("stage 10")
+    data = path.read_bytes()
+    kept = config.WORK / "read" / f"{hashlib.sha256(data).hexdigest()}.txt"
+    if kept.exists():
+        return kept.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".pdf":
+        text = sandbox.run(READ_PDF, data).decode()
+    else:
+        text = model.read_photo(sandbox.run(CLEAN_PHOTO, data))
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(text, encoding="utf-8")
+    return text
 
 
 def read_received(path):

@@ -1,3 +1,9 @@
+import json
+
+from . import checks, sandbox
+from .case import Line, money
+
+
 class ToolError(Exception):
     """Something the model did wrong. The message goes back to it so it can try again."""
 
@@ -24,10 +30,15 @@ SPECS = [
         "Step 2. For each line in order, the id of the matching price, or null if none of them match.",
         {"price_ids": {"type": "array", "items": {"type": ["string", "null"]}}},
     ),
+    # Letters, not numbers: a small model copies examples. A copied number is a quiet wrong price,
+    # a copied letter is an error that it gets to see.
     spec(
         "calculate",
-        "Step 3, only for lines with special terms. Python that prints the fair total for that line. "
-        "The variables quantity and price are already set.",
+        "Step 3, only for lines with special terms. Python code that prints the fair total for that line. "
+        "Only the variables quantity and price exist. If the quantity is too small for the terms, the full "
+        "price is fair. Patterns, where you replace the capital letters with the numbers in the terms: "
+        "'G free with every N': print((quantity - quantity // (N + G) * G) * price) "
+        "'Rs R less each from N units': print(quantity * (price - R) if quantity >= N else quantity * price)",
         {"line": {"type": "integer"}, "code": TEXT},
     ),
     spec("finish", "Last step. Call it when every line is done.", {}),
@@ -47,11 +58,20 @@ class Tools:
         3. Catch ToolError, TypeError, KeyError and ValueError. Answer "error: ...", then next_step().
         4. Return {"role": "tool", "tool_name": name, "content": result}.
         """
-        raise NotImplementedError("stage 3")
+        name = call["function"]["name"]
+        try:
+            if name not in [s["function"]["name"] for s in SPECS]:
+                raise ToolError(f"there is no tool called {name}")
+            if self.case.done:
+                raise ToolError("this bill is already finished")
+            result = getattr(self, name)(**call["function"]["arguments"])
+        except (ToolError, TypeError, KeyError, ValueError) as error:
+            result = f"error: {error}. {self.next_step()}"
+        return {"role": "tool", "tool_name": name, "content": result}
 
     def next_step(self):
         case = self.case
-        if not case.lines:
+        if not case.offered:
             return "Next: save_lines."
         if not case.chosen:
             return "Next: choose_prices."
@@ -76,7 +96,36 @@ class Tools:
            "line 1, name: P014 full name | P015 ...", under "Possible prices:", ending with
            "Next: choose_prices."
         """
-        raise NotImplementedError("stage 3")
+        case, text = self.case, self.case.bill.text
+        lines = [Line(x["name"], money(x["quantity"]), money(x["unit_price"]), money(x["line_total"])) for x in lines]
+        number, total = str(bill_number), money(total)
+        if not lines:
+            raise ToolError("there are no lines")
+        problems = checks.misread(text, lines)
+        if number not in text:
+            problems.append(f"bill number {number} is not on the bill")
+        if total not in checks.numbers_in(text):
+            problems.append(f"the total {total} is not on the bill")
+        if problems:
+            raise ToolError("; ".join(problems[:4]))
+
+        sent_again = (lines, total) == (case.lines, case.total)
+        case.number, case.lines, case.total = number, lines, total
+        case.offered, case.chosen, case.worked = [], [], {}
+        added = sum(x.line_total for x in lines)
+        if added != total and not sent_again:
+            return (
+                f"The lines add up to {added}, but the total is {total}. Did you miss a line? "
+                "Call save_lines again with every line. If the bill really says this, send the same again."
+            )
+
+        offers = self.price_list.search([x.name for x in lines])
+        case.offered = [[p.id for p in options] for options in offers]
+        rows = [
+            f"line {n}, {x.name}: " + " | ".join(f"{p.id} {p.name}" for p in options)
+            for n, (x, options) in enumerate(zip(lines, offers, strict=True), 1)
+        ]
+        return "\n".join(["Saved. Possible prices:", *rows, "Next: choose_prices."])
 
     def choose_prices(self, price_ids):
         """Save which price belongs to each line. None means it is not on the price list.
@@ -86,7 +135,23 @@ class Tools:
         3. Store the choices and empty worked. For each lines_with_terms(), show the quantity and the
            terms, then add next_step().
         """
-        raise NotImplementedError("stage 3")
+        case = self.case
+        if not case.offered:
+            raise ToolError("no prices were offered yet")
+        if len(price_ids) != len(case.lines):
+            raise ToolError(f"{len(case.lines)} lines need {len(case.lines)} ids")
+        # Small models write null as the word "null", and repeat it until they run out of steps.
+        price_ids = [None if choice == "null" else choice for choice in price_ids]
+        for n, (choice, options) in enumerate(zip(price_ids, case.offered, strict=True), 1):
+            if choice is not None and choice not in options:
+                raise ToolError(f"line {n}: choose from {', '.join(options)} or null")
+        case.chosen, case.worked = price_ids, {}
+        rows = [
+            f"line {n}: quantity {case.lines[n - 1].quantity}, "
+            f"terms: {self.price_list.by_id[case.chosen[n - 1]].terms}."
+            for n in self.lines_with_terms()
+        ]
+        return "\n".join(["Saved.", *rows, self.next_step()])
 
     def calculate(self, line, code):
         """Run the model's Python in the sandbox to work out a line with special terms.
@@ -99,8 +164,31 @@ class Tools:
            and never above quantity x price ("cannot be right"). Think about why before you write it.
         4. Store it in case.worked[line], and answer with the amount and next_step().
         """
-        raise NotImplementedError("stage 4")
+        if not 1 <= line <= len(self.case.chosen):
+            raise ToolError(f"line {line} has no chosen price")
+        price = self.price_list.by_id.get(self.case.chosen[line - 1])
+        if not price or not price.terms:
+            raise ToolError(f"line {line} has no special terms")
+        quantity = self.case.lines[line - 1].quantity
+        setup = "import json, sys\nquantity, price = map(float, json.load(sys.stdin))\n"
+        try:
+            printed = sandbox.run(setup + code, json.dumps([str(quantity), str(price.price)]).encode())
+        except sandbox.SandboxError as error:
+            raise ToolError(
+                f"the code failed: {error} Write Python that uses quantity and price, and print it"
+            ) from error
+        if not printed.strip():
+            raise ToolError("the code printed nothing. Put print( ) around the sum")
+        fair = round(money(printed.decode()), 2)
+        # A bill could trick the model into a huge "fair" total, and the overcharge would vanish.
+        if not 0 < fair <= quantity * price.price:
+            raise ToolError(f"{fair} cannot be right: the full price is {quantity * price.price}")
+        self.case.worked[line] = fair
+        return f"Line {line} should cost {money(fair)}. {self.next_step()}"
 
     def finish(self):
         """Mark the case done, but only if next_step() says there is nothing left. Otherwise ToolError."""
-        raise NotImplementedError("stage 3")
+        if self.next_step() != "Next: finish.":
+            raise ToolError("not finished yet")
+        self.case.done = True
+        return "Done."

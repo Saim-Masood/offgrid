@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 OLLAMA = os.environ.get("OFFGRID_OLLAMA", "http://127.0.0.1:11434")
 MODEL = os.environ.get("OFFGRID_MODEL", "qwen3.5:4b")
@@ -22,4 +23,8 @@ def check_private():
     2. Ollama can also run models on its own servers. Those model names end in "cloud". Refuse them.
     To refuse: raise SystemExit with a message that names the problem.
     """
-    raise NotImplementedError("stage 1")
+    host = urlparse(OLLAMA).hostname
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit(f"Refused: {host} is not this computer, and bills must not leave it.")
+    if MODEL.endswith("cloud"):
+        raise SystemExit(f"Refused: {MODEL} runs on Ollama's servers, not on this computer.")

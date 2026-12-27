@@ -20,7 +20,6 @@ def main():
     ways = {
         "spelling": [prices.by_spelling(n, price_list.prices)[:3] for n in names],
         "meaning": [prices.by_meaning(v, price_list.prices, price_list.vectors)[:3] for v in vectors],
-        "both": price_list.search(names),
     }
     result = {
         way: sum(i in [p.id for p in top] for i, top in zip(ids, tops, strict=True)) for way, tops in ways.items()

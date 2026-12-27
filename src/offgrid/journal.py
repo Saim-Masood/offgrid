@@ -1,3 +1,5 @@
+import hashlib
+import json
 import sqlite3
 
 from . import config
@@ -25,7 +27,8 @@ def run_id(messages, prices):
 
     Hash (SHA-256) one JSON text of config.MODEL, the messages and str() of each price. 12 characters.
     """
-    raise NotImplementedError("stage 7")
+    facts = json.dumps([config.MODEL, messages, [str(price) for price in prices]])
+    return hashlib.sha256(facts.encode()).hexdigest()[:12]
 
 
 class Journal:
@@ -40,7 +43,13 @@ class Journal:
         n is the number of steps this run already has. Turn the case into JSON with
         json.dumps(self.case.as_dict(), default=str). Use `with self.db:` so it is all or nothing.
         """
-        raise NotImplementedError("stage 7")
+        state = json.dumps(self.case.as_dict(), default=str)
+        with self.db:
+            (n,) = self.db.execute("SELECT count(*) FROM steps WHERE run = ?", (self.run,)).fetchone()
+            self.db.execute(
+                "INSERT INTO steps VALUES (?, ?, ?, ?, ?)",
+                (self.run, n, json.dumps(messages), state, json.dumps(info)),
+            )
 
     def load(self):
         """Put the case back as it was, and return the conversation so far.
@@ -48,4 +57,7 @@ class Journal:
         Read this run's steps in order. The newest state goes to self.case.restore(...).
         Return all their messages as one list, which is empty for a new run.
         """
-        raise NotImplementedError("stage 7")
+        rows = self.db.execute("SELECT messages, state FROM steps WHERE run = ? ORDER BY n", (self.run,)).fetchall()
+        if rows:
+            self.case.restore(json.loads(rows[-1][1]))
+        return [message for messages, _ in rows for message in json.loads(messages)]

@@ -1,3 +1,6 @@
+from . import config
+from .tools import SPECS
+
 RULES = (
     "You check a supplier's bill for a small shop. Work only by calling tools, one step at a time. "
     "Each result tells you the next step. Match prices by brand, product and size; names are often "
@@ -25,4 +28,22 @@ def work(tools, messages, model, save=lambda new, **info: None):
     4. Add the results to messages and save(results, kind="tools").
     Never change an earlier message. Ollama can only reuse its work if the start stays identical.
     """
-    raise NotImplementedError("stage 2")
+    while not tools.case.done:
+        if messages[-1]["role"] != "assistant":
+            if sum(m["role"] == "assistant" for m in messages) >= config.MAX_STEPS:
+                return
+            reply = model.chat(messages, SPECS)
+            messages.append(reply.message)
+            save(
+                [reply.message],
+                kind="model",
+                seconds=reply.seconds,
+                read=reply.tokens_read,
+                cached=reply.tokens_cached,
+                written=reply.tokens_written,
+            )
+        results = [tools.use(call) for call in messages[-1].get("tool_calls") or []]
+        if not results:
+            results = [{"role": "user", "content": "Call a tool. " + tools.next_step()}]
+        messages += results
+        save(results, kind="tools")

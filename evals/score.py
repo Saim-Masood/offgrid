@@ -11,7 +11,23 @@ def score(findings, answers):
     Return "caught", "planted", "false_alarms", "questions" and "by_kind", where by_kind looks like
     {"wrong_sum": (caught, planted)}. Use sets of (bill, line), so one line never counts twice.
     """
-    raise NotImplementedError("stage 9")
+
+    def places(rows):
+        return {(row["bill"], row["line"]) for row in rows}
+
+    planted = places(answers)
+    accused = places(f for f in findings if f["kind"] != "unknown_item")
+    by_kind = {}
+    for kind in sorted({a["kind"] for a in answers}):
+        of_kind = places(a for a in answers if a["kind"] == kind)
+        by_kind[kind] = (len(of_kind & accused), len(of_kind))
+    return {
+        "caught": len(planted & accused),
+        "planted": len(planted),
+        "false_alarms": len(accused - planted),
+        "questions": len(places(f for f in findings if f["kind"] == "unknown_item")),
+        "by_kind": by_kind,
+    }
 
 
 def likely_range(hits, total, z=1.96):

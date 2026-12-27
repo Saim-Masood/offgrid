@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from . import config
-from .case import money
+from .case import money, plain
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,8 @@ def pieces(text):
 
     Use plain(text), with two spaces in front and one behind, so word starts count too.
     """
-    raise NotImplementedError("stage 3")
+    text = f"  {plain(text)} "
+    return {text[i : i + 3] for i in range(len(text) - 2)}
 
 
 def by_spelling(name, prices):
@@ -33,7 +34,13 @@ def by_spelling(name, prices):
 
     Score = 2 x shared pieces / (pieces in the name + pieces in the price's name).
     """
-    raise NotImplementedError("stage 3")
+    wanted = pieces(name)
+
+    def score(price):
+        other = pieces(price.name)
+        return 2 * len(wanted & other) / (len(wanted) + len(other))
+
+    return sorted(prices, key=score, reverse=True)
 
 
 def by_meaning(vector, prices, vectors):
@@ -42,7 +49,11 @@ def by_meaning(vector, prices, vectors):
     Closeness = multiply the two vectors number by number and add it all up. vectors[price.name]
     holds each price's vector. Ollama's vectors all have length 1, so this is the cosine.
     """
-    raise NotImplementedError("stage 3")
+
+    def closeness(price):
+        return sum(a * b for a, b in zip(vector, vectors[price.name], strict=True))
+
+    return sorted(prices, key=closeness, reverse=True)
 
 
 class PriceList:
@@ -64,11 +75,5 @@ class PriceList:
         return saved
 
     def search(self, names, count=3):
-        """For each name, the best few prices, using spelling and meaning together.
-
-        1. Get the vectors of all names with one self.model.embed(names) call.
-        2. Rank all prices both ways. In each ranking, give a price 1 / (10 + its place) points.
-        3. Add up the points and return the best `count` prices for each name.
-        Adding places, not scores, is fair because the two scores are on different scales.
-        """
-        raise NotImplementedError("stage 3")
+        """For each name, the best few prices by meaning. Decision note 5 says why spelling is not used."""
+        return [by_meaning(vector, self.prices, self.vectors)[:count] for vector in self.model.embed(names)]

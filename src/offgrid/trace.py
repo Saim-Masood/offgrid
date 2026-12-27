@@ -1,3 +1,6 @@
+import json
+
+
 def describe(message):
     calls = [call["function"]["name"] for call in message.get("tool_calls") or []]
     return "calls " + ", ".join(calls) if calls else message["content"].strip().split("\n")[0][:90]
@@ -10,4 +13,12 @@ def timeline(db, run):
     2. After each step with kind "model": seconds, and "read 100 (80 from cache), wrote 20".
     3. Last row: "model time: 8s", all the seconds added up.
     """
-    raise NotImplementedError("stage 8")
+    rows, total = [], 0
+    for n, messages, info in db.execute("SELECT n, messages, info FROM steps WHERE run = ? ORDER BY n", (run,)):
+        rows += [f"{n:>2}  {m['role']:<9}  {describe(m)}" for m in json.loads(messages)]
+        info = json.loads(info)
+        if info["kind"] == "model":
+            total += info["seconds"]
+            tokens = f"read {info['read']} ({info['cached']} from cache), wrote {info['written']}"
+            rows.append(f"    {info['seconds']:.0f}s, {tokens}")
+    return "\n".join([*rows, f"model time: {total:.0f}s"])

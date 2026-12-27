@@ -1,4 +1,9 @@
+import os
+
 from mcp.server import MCPServer
+
+from . import approval, config, journal, prices
+from .model import Ollama
 
 server = MCPServer("offgrid", instructions="Look up agreed prices and problems found on bills. Read only.")
 
@@ -6,14 +11,20 @@ server = MCPServer("offgrid", instructions="Look up agreed prices and problems f
 @server.tool()
 def search_prices(name: str) -> str:
     """The three agreed prices that best match an item name, however it is spelled."""
-    raise NotImplementedError("stage 11")
+    price_list = prices.PriceList(prices.load(os.environ["OFFGRID_PRICES"]), Ollama())
+    return "\n".join(f"{p.id} {p.name}: Rs {p.price} {p.terms}".strip() for p in price_list.search([name])[0])
 
 
 @server.tool()
 def waiting_findings() -> str:
     """Problems on bills that are waiting for a person. Only a person can approve them."""
-    raise NotImplementedError("stage 11")
+    rows = [
+        f"{f['bill']} line {f['line']}: {f['why']}. Charged Rs {f['charged']}, should be Rs {f['expected']}."
+        for _, f, _ in approval.waiting(journal.connect())
+    ]
+    return "\n".join(rows) or "Nothing is waiting."
 
 
 if __name__ == "__main__":
+    config.check_private()  # this door does not go through cli.main
     server.run()

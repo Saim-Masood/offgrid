@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 
@@ -7,7 +8,7 @@ class ApprovalError(Exception):
 
 def digest(body):
     """A fingerprint of the finding (SHA-256, as hex). If one character changes, so does this."""
-    raise NotImplementedError("stage 6")
+    return hashlib.sha256(body.encode()).hexdigest()
 
 
 def propose(db, finding):
@@ -18,7 +19,8 @@ def propose(db, finding):
 
 def waiting(db):
     """Findings a person has not judged yet: a list of (id, finding, digest of its body)."""
-    raise NotImplementedError("stage 6")
+    rows = db.execute("SELECT id, body FROM findings WHERE state = 'waiting' ORDER BY id")
+    return [(id, json.loads(body), digest(body)) for id, body in rows]
 
 
 def decide(db, id, seen, approved):
@@ -29,7 +31,17 @@ def decide(db, id, seen, approved):
     2. If digest(body) is not `seen`: ApprovalError "this finding changed after you looked at it".
     3. Set the state to 'approved' or 'rejected'. Do all three inside one `with db:`.
     """
-    raise NotImplementedError("stage 6")
+    with db:
+        # Writing first takes the database lock, so nobody can change the body between check and decision.
+        # Raising inside `with db` undoes the write.
+        changed = db.execute(
+            "UPDATE findings SET state = ? WHERE id = ? AND state = 'waiting' RETURNING body",
+            ("approved" if approved else "rejected", id),
+        ).fetchall()
+        if not changed:
+            raise ApprovalError("already decided, or it does not exist")
+        if digest(changed[0][0]) != seen:
+            raise ApprovalError("this finding changed after you looked at it")
 
 
 def report(db):
@@ -38,4 +50,9 @@ def report(db):
     One row per finding: the bill, the line (or "whole bill" for line 0), why, "Charged Rs ...,
     should be Rs ...".
     """
-    raise NotImplementedError("stage 6")
+    rows = ["Please check these points on your bills:", ""]
+    for (body,) in db.execute("SELECT body FROM findings WHERE state = 'approved' ORDER BY id"):
+        f = json.loads(body)
+        where = f"line {f['line']}" if f["line"] else "whole bill"
+        rows.append(f"- {f['bill']}, {where}: {f['why']}. Charged Rs {f['charged']}, should be Rs {f['expected']}.")
+    return "\n".join(rows) + "\n"

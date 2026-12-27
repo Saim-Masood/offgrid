@@ -6,14 +6,15 @@ from pathlib import Path
 from . import approval, checks, config, inbox, journal, loop, prices, trace
 from .case import Case
 from .model import ModelError, Ollama, ask
-from .tools import Tools
+from .tools import SPECS, Tools
 
 
 def check_bill(bill, price_list, model, db):
     """Check one bill, or carry on from where a crash stopped it."""
     case = Case(bill)
     first = loop.opening(bill)
-    log = journal.Journal(db, journal.run_id(first, price_list.prices), case)
+    # The tool descriptions are part of the prompt too. Without them, a better one would reuse old answers.
+    log = journal.Journal(db, journal.run_id([*first, *SPECS], price_list.prices), case)
     messages = log.load()
     if not messages:
         messages = first
@@ -45,6 +46,20 @@ def watch(args):
         print(f"\nPROBLEM line {finding.line}: {finding.why}")
 
 
+def matches(case, price_by_id):
+    """Every line next to the agreed price it was compared with, also when nothing is wrong.
+
+    A wrong match or a skipped discount gives no finding, so only a person can see it, and only here.
+    """
+    rows = []
+    for n, (line, chosen) in enumerate(zip(case.lines, case.chosen, strict=True), 1):
+        price = price_by_id.get(chosen)
+        fair = case.worked.get(n, line.quantity * price.price) if price else "?"
+        agreed = f"{price.name} {price.terms}".strip() if price else "NO MATCH"
+        rows.append(f"  line {n}  {line.name} -> {agreed}  fair {fair}  charged {line.line_total}")
+    return rows
+
+
 def check(args):
     model, db = Ollama(), journal.connect()
     price_list = prices.PriceList(prices.load(args.prices), model)
@@ -56,6 +71,8 @@ def check(args):
         if bill.from_photo:
             note += ", read from a photo, so compare it with the paper"
         print(f"{bill.id}  run {run}  {note}")
+        if case.done:
+            print("\n".join(matches(case, price_list.by_id)))
         for finding in found:
             approval.propose(db, finding)
         cases.append(case)
