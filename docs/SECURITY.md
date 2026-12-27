@@ -19,9 +19,10 @@ You only need seven words for this project.
 | A bill tells the AI to report nothing | The model never reports anything. Code does, from numbers | `checks.py` | It could still pick a wrong price from the three offered |
 | A bill makes the AI say "no match" | The line becomes a question for a person. It never disappears | `checks.py` | A tired person |
 | The AI writes harmful code | It runs in the sandbox: no internet, no files, no power, 20 seconds | `sandbox.py` | A hole in Docker itself |
+| The AI's code prints without end, to fill our memory | We stop reading at 2 MB | `sandbox.py` | |
 | A trick raises the "fair" price to hide an overcharge | Never above the full price | `tools.py` | A discount could still be missed |
 | A PDF or photo attacks the program that opens it | Opened only in the sandbox | `inbox.py` | |
-| Bills leave the shop | Only this computer's address is allowed, and no cloud model names | `config.py` | Someone who can change the code |
+| Bills leave the shop | Only this computer's address is allowed, no cloud model names, and proxy settings are ignored | `config.py`, `model.py` | Someone who can change the code |
 | A finding changes between looking and approving | The digest must match | `approval.py` | |
 | Another AI app approves something | The MCP server can only read | `mcp_server.py` | That app sees what it reads. See below |
 

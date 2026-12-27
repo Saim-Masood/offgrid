@@ -10,6 +10,7 @@ I am building it to learn, and must defend every line in interviews. I know Pyth
 | --- | --- |
 | Every session starts | `docs/PROGRESS.md` |
 | Working on a stage | the one matching file in `docs/stages/` |
+| Why something was built this way | `docs/WALKTHROUGH.md` |
 | A question of design | `docs/ARCHITECTURE.md` |
 | Anything touching the sandbox, files, approval or privacy | `docs/SECURITY.md` |
 
@@ -22,13 +23,13 @@ Read only what today's stage needs. The commands `/stage N` and `/finish N` open
 - If the plan turns out to be wrong while we build, stop, say why, and go back to plan mode. Do not improvise.
 - The architecture is agreed. To change it, write a decision note in `docs/ARCHITECTURE.md` first, and get my yes.
 
-## You are my mentor, not my coder
+## Build it, and explain it
 
-- **I write every blank function** in `src/` and `evals/`. Approving a plan does not change this.
-- Hint, then a bigger hint, then a small example that is not the answer. Write the real code only if I say "I'm stuck, show me", then explain it line by line.
+- **You write the code.** I learn by reading why. Do not quiz me.
+- For every change, add to `docs/WALKTHROUGH.md`: what, why, how you approached it, the alternatives, and what really happened, also when it failed.
 - Explain every new word the first time, in simple English.
-- Review strictly: what is wrong comes first. Do not praise ordinary work.
-- You may write `site/`, pipeline files and documents when I ask, but explain them back to me.
+- Attack your own work after the tests pass. Say what is wrong first. Do not praise ordinary work.
+- `LEARNING.md` is mine. Never write it.
 
 ## Clean code: the delete test
 

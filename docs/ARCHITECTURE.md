@@ -30,7 +30,7 @@ It will **not** pay bills, contact suppliers, or decide who is honest.
 flowchart LR
     F[Bill: text, PDF or photo] --> S1[Sandbox opens the file]
     S1 --> L[Loop: ask the model, run its tool, repeat]
-    P[Agreed prices] --> R[Search by spelling and meaning]
+    P[Agreed prices] --> R[Search by meaning]
     R --> L
     L -->|special terms| S2[Sandbox runs the model's sum]
     S2 --> L
@@ -165,15 +165,37 @@ These names and shapes are fixed, because the tests depend on them.
 - **What I give up:** ready-made connections and features.
 - **What would change my mind:** many different agents, or a team that already uses one.
 
-### 2. [Yours, after stage 4: why a container, and not something lighter or stronger?]
+### 2. A container for the model's code
 
-- **Chose:**
-- **Rejected:**
-- **Why:**
-- **What I give up:**
-- **What would change my mind:**
+- **Chose:** a Docker container with no network, no files of ours, no special powers, and 20 seconds.
+- **Rejected:** `exec` with a list of banned words (lighter), and gVisor or a virtual machine (stronger).
+- **Why:** a list of banned words can always be escaped. A container limits what code can reach, whatever it says. It is free and runs on this laptop.
+- **What I give up:** a hole in Docker itself would let code out, and Docker must be running.
+- **What would change my mind:** strangers sending code directly, instead of through a model.
 
-### 3. [Yours, after stage 9: why the 4B model and not the 9B?]
+### 3. The 4B model, not the 9B
+
+- **Chose:** `qwen3.5:4b`.
+- **Rejected for now:** the 9B. **We have not measured it**, so this is a choice about speed and memory, not about quality.
+- **Why:** the 4B already uses 3.4 GB and is slow here (see `RESULTS.md`). The 9B needs about twice the memory and time.
+- **What I give up:** probably some accuracy. We do not know how much.
+- **What would change my mind:** ten practice bills with the 9B that catch clearly more, on a laptop with a graphics card.
+
+### 4. Show every match, also when nothing is wrong
+
+- **Chose:** `offgrid check` prints each line with the agreed product, the fair total and the charged total.
+- **Rejected:** showing problems only.
+- **Why:** a wrong match or a skipped discount gives no finding. Without this list, nobody could ever notice it.
+- **What I give up:** more to read, and a tired person may skip it. It shows mistakes, it does not stop them.
+- **What would change my mind:** a shop owner who says they never read it.
+
+### 5. Search by meaning alone
+
+- **Chose:** rank prices only by how close their meaning is to the name on the bill.
+- **Rejected:** adding a second ranking by spelling, which was the first design.
+- **Why:** on 144 shortened practice names, meaning found the right price every time, spelling 126 times, and both together 139. The weaker ranking pulled right answers down.
+- **What I give up:** a second opinion. The names are invented, so a real shop's spelling mistakes may be harder.
+- **What would change my mind:** real bills where meaning misses a name that spelling finds.
 
 ## What can fail
 
@@ -182,9 +204,9 @@ These names and shapes are fixed, because the tests depend on them.
 | Power cut in the middle of a bill | The bill has no result | Run the same command again. It carries on from the last step |
 | Ollama is closed | "no answer from Ollama" | Start it and run again. Nothing is lost |
 | Model misreads a number | "the number 13 is not on the bill" | The model gets the message and tries again |
-| Model gives up | "NOT FINISHED, check it yourself" | [your words] |
-| Docker is closed | [your words] | [your words] |
-| Photo is blurred | [your words] | [your words] |
+| Model gives up | "NOT FINISHED, check it yourself" | No problems are reported for that bill. A person checks it by hand |
+| Docker is closed | "Docker is not ready" | It stops, and nothing runs outside the sandbox. Start Docker and run again. It carries on from the last step |
+| Photo is blurred | "Did you miss a line?", then NOT FINISHED or a wrong sum | The screen says it came from a photo. Compare it with the paper, or take a new photo |
 
 ## Left out on purpose
 

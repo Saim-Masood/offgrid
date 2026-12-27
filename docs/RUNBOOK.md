@@ -1,0 +1,41 @@
+# Runbook
+
+For the person who has Offgrid when nobody can help. One page.
+
+## Every week
+
+```powershell
+$env:OFFGRID_WORK="private/work"
+offgrid check private/bills --prices private/prices.csv
+offgrid review
+```
+
+1. Read the `line 1 ... -> ...` rows. Is each item matched to the **right product**? Offgrid cannot notice a wrong match. You can.
+2. In `review`, press y, n, or Enter to decide later. The letter is `private/work/report.md`.
+
+Check anything marked `NOT FINISHED` by hand.
+
+## Install, update, go back
+
+| Job | Command |
+| --- | --- |
+| Install | `uv tool install git+https://github.com/<you>/offgrid`, then `offgrid doctor --fix` |
+| Update | `uv tool upgrade offgrid` |
+| Go back | `uv tool install --force git+https://github.com/<you>/offgrid@v1.0.0` |
+| Back up | Copy the `private` folder to a USB stick. It also holds your decisions |
+
+## When something goes wrong
+
+| You see | Do this |
+| --- | --- |
+| The power went | Run the same command again. It carries on |
+| `no answer from Ollama` | Start Ollama. Run the same command again |
+| `Docker is not ready` | Start Docker Desktop, wait a minute, run `offgrid doctor --fix`, then run again |
+| `NOT FINISHED, check it yourself` | Check that bill by hand. Running it again gives the same answer |
+| A number looks wrong on a photo | Trust the paper. Take a new photo in better light |
+| `Refused: ... is not this computer` | Someone changed a setting. Bills would have left the laptop. Remove `OFFGRID_OLLAMA` |
+
+## Never
+
+- Never put real bills anywhere but `private/`.
+- Never open Claude Code or another cloud AI in a folder with real bills.
