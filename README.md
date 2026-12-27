@@ -39,6 +39,12 @@ Laptop: Intel i5-8365U, 16 GB of memory, no graphics card. Model: `qwen3.5:4b`. 
 
 **The final test of 100 bills has not run yet.** Two bills prove that it works, not how well.
 
+## Tested by attacking it
+
+I opened a [pull request](https://github.com/Saim-Masood/offgrid/pull/1) that removes the lock between the AI's code and the internet. The pipeline refused it.
+
+![The pipeline fails the pull request that removes the network lock](docs/pipeline-refused.png)
+
 ## Install
 
 Needs [Ollama](https://ollama.com), Docker Desktop, [uv](https://docs.astral.sh/uv/), and about 6 GB of free memory.

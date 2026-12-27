@@ -310,7 +310,9 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 | The robot can only read | A hacked step cannot change your code | Write access "for convenience" |
 | No AI in the pipeline | Slow, and the answers can vary | Run the evals there, with paid machines |
 
-**What happened:** all three jobs passed on the first run on GitHub, 27 December 2026: 97 tests with real Docker, no secrets in 6 commits, and an install from nothing. It worked the first time because I had run every scan on the laptop before. **Still to do:** protect `main`, and open a pull request that removes a sandbox lock, to see the pipeline refuse it.
+**What happened:** all three jobs passed on the first run on GitHub, 27 December 2026: 97 tests with real Docker, no secrets in 6 commits, and an install from nothing. It worked the first time because I had run every scan on the laptop before. 
+
+**Then I attacked it.** A pull request removed `--network=none`. The `test` job failed in 30 seconds and named the missing lock. I closed it without merging ([pull request 1](https://github.com/Saim-Masood/offgrid/pull/1)). But GitHub still called it **mergeable**: without branch protection, a red cross is only advice. **Still to do:** protect the branch, so that red means no.
 
 **What the scan found:** Pillow 13.0.0 has a known hole, CVE-2026-137940, with no fixed version yet. It needs a feature (`ImageMath`) that we never use, and photos are only opened in the sandbox. So the pipeline ignores that one id, with the reason beside it. An ignored warning without a reason is how real holes get missed.
 

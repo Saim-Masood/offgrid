@@ -19,7 +19,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 | 9 Evals | Tue 19 Jan | | Scoring built. Practice 2 of 10 bills. **Test set not run** |
 | 10 Photos | Thu 21 Jan | | Built. Works in real Docker up to 108 MP. No real bill photographed yet |
 | 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
-| 12 Pipeline | Sun 24 Jan | | All three jobs passed on GitHub, first run. `main` is not protected yet, and the gate refused three removed locks in a private copy, not yet in a pull request |
+| 12 Pipeline | Sun 24 Jan | | All three jobs pass on GitHub, and refused a test attack (pull request 1). **The branch is not protected yet** |
 | 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
