@@ -142,6 +142,8 @@ I also learned that `docker kill` hangs while a full pipe is attached, so the or
 
 **A second hole: Docker is closed.** At first my code told the *model* "the code failed". The model tried until its 12 steps were gone, and the journal saved that failure. Starting Docker later did not help: the bill was lost for good. Now the program asks Docker itself, stops, and tells the *person*. The rule: **tell the model about the model's mistakes, and tell the person about the computer's problems.**
 
+**A third surprise: Docker sleeps.** To save energy, Docker Desktop switches its engine off when idle. While asleep, it answers "No such image" about an image that is there. `offgrid doctor` believed it and told me to build the image again. Now `doctor` starts the container instead of asking about it, and starting it wakes Docker. Waking took 16 seconds, so the time limit went from 20 to 45. **Do not ask if something would work. Try it.**
+
 **What is left:** a hole in Docker itself.
 
 **Say it in an interview:** "I do not ask if the code is bad. I ask what it can reach if it is."
@@ -464,6 +466,20 @@ def test_a_line_without_a_problem_still_shows_its_match(price_list):
 ```
 
 </details>
+
+## I tested my own code with a perfect reader
+
+When a mistake is missed, is it the AI's fault or mine? To find out, I replaced the AI with a **perfect reader**: a script that copies every line and picks every product correctly. The rest was the real code, on fresh generated bills that are neither the practice nor the test set.
+
+| Reader | Bills | Mistakes caught | False alarms |
+| --- | --- | --- | --- |
+| Perfect, set 11 | 48 | 58 of 58 | 0 |
+| Perfect, set 12 | 48 | 58 of 58 | 0 |
+| **One wrong product on every bill**, set 13 | 48 | 54 of 58 | **16** |
+
+So the code after the AI is exact on these bills, and whatever goes wrong comes from reading and matching.
+
+The last row is the real danger of this design. Of 37 honest lines with a wrong product, **16 accused an honest supplier**, and for 21 nothing was said. Of 11 lines with a real mistake, 2 were hidden. This is a made-up worst case, not how often the AI does it. But it shows where a person must look: **is it the right product?** That is why each price finding names the product, and why `check` lists every match.
 
 ## Decisions that are yours
 

@@ -167,7 +167,7 @@ These names and shapes are fixed, because the tests depend on them.
 
 ### 2. A container for the model's code
 
-- **Chose:** a Docker container with no network, no files of ours, no special powers, and 20 seconds.
+- **Chose:** a Docker container with no network, no files of ours, no special powers, and 45 seconds.
 - **Rejected:** `exec` with a list of banned words (lighter), and gVisor or a virtual machine (stronger).
 - **Why:** a list of banned words can always be escaped. A container limits what code can reach, whatever it says. It is free and runs on this laptop.
 - **What I give up:** a hole in Docker itself would let code out, and Docker must be running.

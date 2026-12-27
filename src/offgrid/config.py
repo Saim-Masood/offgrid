@@ -9,7 +9,7 @@ CONTEXT_TOKENS = 8192
 MODEL_SECONDS = 900  # a slow laptop reading a photo can need minutes
 
 SANDBOX_IMAGE = "offgrid-sandbox"
-SANDBOX_SECONDS = 20
+SANDBOX_SECONDS = 45  # Docker Desktop sleeps when idle, and waking it took 16 seconds
 MAX_OUTPUT_BYTES = 2_000_000
 
 MAX_STEPS = 12

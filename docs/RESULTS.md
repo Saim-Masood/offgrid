@@ -39,6 +39,16 @@ The real model, writing the sum for one line. "Right" means the right total.
 | Patterns with letters | 6 | 5 | One forgot `print` |
 | The same, and a clearer error for a missing `print` | 2 | 2 | Only the kind that had failed |
 
+## The code without the AI
+
+A script that reads perfectly, on fresh sets (seeds 11 to 13), 27 Dec 2026.
+
+| Reader | Bills | Caught | False alarms |
+| --- | --- | --- | --- |
+| Perfect, seed 11 | 48 | 58 of 58 | 0 |
+| Perfect, seed 12 | 48 | 58 of 58 | 0 |
+| One wrong product on every bill, seed 13 | 48 | 54 of 58 | 16 |
+
 ## The test run (once, after the last change)
 
 Commit:

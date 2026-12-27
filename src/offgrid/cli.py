@@ -118,7 +118,9 @@ def missing():
     docker = shutil.which("docker")
     if not docker or subprocess.run([docker, "info"], capture_output=True).returncode:  # noqa: S603
         raise SystemExit("Start Docker Desktop first.")
-    if subprocess.run([docker, "image", "inspect", config.SANDBOX_IMAGE], capture_output=True).returncode:  # noqa: S603
+    # Really start it. When Docker Desktop sleeps to save energy, "image inspect" says the image is missing.
+    try_it = [docker, "run", "--rm", "--network=none", "--pull=never", config.SANDBOX_IMAGE, "true"]
+    if subprocess.run(try_it, capture_output=True).returncode:  # noqa: S603
         commands.append(["docker", "build", "-t", config.SANDBOX_IMAGE, str(Path(__file__).parent)])
     return commands
 
