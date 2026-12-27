@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from . import config
 
 LOCKS = [
-    "--network=none",
     "--read-only",
     "--tmpfs=/tmp:size=64m,noexec",
     "--user=10001:10001",
