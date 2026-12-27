@@ -26,6 +26,20 @@ Check anything marked `NOT FINISHED` by hand.
 
 **Before a long run:** close the browser. The model needs 4 GB and Docker up to 2 GB.
 
+## Send a change to GitHub
+
+`build-offgrid` is protected, so a direct push is refused. Use a branch of its own:
+
+```text
+git switch -c short-name
+git push -u origin short-name
+gh pr create --base build-offgrid --fill
+gh pr checks --watch
+gh pr merge --merge --delete-branch
+```
+
+Merge only when `test`, `scan` and `install` are green.
+
 ## When something goes wrong
 
 | You see | Do this |

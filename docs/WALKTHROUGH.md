@@ -312,7 +312,16 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 **What happened:** all three jobs passed on the first run on GitHub, 27 December 2026: 97 tests with real Docker, no secrets in 6 commits, and an install from nothing. It worked the first time because I had run every scan on the laptop before. 
 
-**Then I attacked it.** A pull request removed `--network=none`. The `test` job failed in 30 seconds and named the missing lock. I closed it without merging ([pull request 1](https://github.com/Saim-Masood/offgrid/pull/1)). But GitHub still called it **mergeable**: without branch protection, a red cross is only advice. **Still to do:** protect the branch, so that red means no.
+**Then I attacked it.** A pull request removed `--network=none`. The `test` job failed in 30 seconds and named the missing lock. I closed it without merging ([pull request 1](https://github.com/Saim-Masood/offgrid/pull/1)). But GitHub still called it **mergeable**: without branch protection, a red cross is only advice. 
+
+**So I protected the branch.** `build-offgrid` now refuses a change until `test`, `scan` and `install` are green. The choices:
+
+- **The rule also binds the owner.** GitHub lets owners skip it by default. A lock that its owner can walk past does not stop a tired owner, or a thief with the owner's password for `git push`.
+- **Only GitHub Actions may report the three results.** Otherwise another app could send a green "test" that never ran.
+- **The change must be up to date with the branch**, because two changes can each pass alone and fail together.
+- **No approval by a second person is required.** The project has one person, so nobody could ever approve.
+
+**The price:** a direct `git push` of new work to `build-offgrid` is refused too. New work goes to its own branch, then a pull request. **Not tried yet:** I read the settings back from GitHub, but have not watched it refuse a merge. **What it does not stop:** the owner can still switch the rule off in the settings, and a change that also edits the tests can make them green. Read changes to `tests/` and `.github/` with extra care.
 
 **What the scan found:** Pillow 13.0.0 has a known hole, CVE-2026-137940, with no fixed version yet. It needs a feature (`ImageMath`) that we never use, and photos are only opened in the sandbox. So the pipeline ignores that one id, with the reason beside it. An ignored warning without a reason is how real holes get missed.
 
