@@ -1,0 +1,25 @@
+import os
+from pathlib import Path
+
+OLLAMA = os.environ.get("OFFGRID_OLLAMA", "http://127.0.0.1:11434")
+MODEL = os.environ.get("OFFGRID_MODEL", "qwen3.5:4b")
+EMBED_MODEL = "embeddinggemma"
+CONTEXT_TOKENS = 8192
+MODEL_SECONDS = 900  # a slow laptop reading a photo can need minutes
+
+SANDBOX_IMAGE = "offgrid-sandbox"
+SANDBOX_SECONDS = 20
+MAX_OUTPUT_BYTES = 2_000_000
+
+MAX_STEPS = 12
+WORK = Path(os.environ.get("OFFGRID_WORK", "work"))
+
+
+def check_private():
+    """Refuse any setting that would send a shop's bills off this computer.
+
+    1. Take the host name out of OLLAMA with urlparse. Allow only 127.0.0.1, localhost and ::1.
+    2. Ollama can also run models on its own servers. Those model names end in "cloud". Refuse them.
+    To refuse: raise SystemExit with a message that names the problem.
+    """
+    raise NotImplementedError("stage 1")

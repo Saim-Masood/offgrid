@@ -1,0 +1,143 @@
+import argparse
+import shutil
+import subprocess
+from pathlib import Path
+
+from . import approval, checks, config, inbox, journal, loop, prices, trace
+from .case import Case
+from .model import ModelError, Ollama, ask
+from .tools import Tools
+
+
+def check_bill(bill, price_list, model, db):
+    """Check one bill, or carry on from where a crash stopped it."""
+    case = Case(bill)
+    first = loop.opening(bill)
+    log = journal.Journal(db, journal.run_id(first, price_list.prices), case)
+    messages = log.load()
+    if not messages:
+        messages = first
+        log.save(first, kind="start")
+    loop.work(Tools(case, price_list), messages, model, log.save)
+    return case, log.run
+
+
+def watch(args):
+    """Work on one bill and show every step as it happens."""
+    model = Ollama()
+    price_list = prices.PriceList(prices.load(args.prices), model)
+    bill = inbox.open_bill(args.bill, model)
+    case, messages = Case(bill), loop.opening(bill)
+
+    def show(new, **info):
+        for message in new:
+            print(f"\n[{message['role']}] {message['content']}")
+            for call in message.get("tool_calls") or []:
+                print(f"  {call['function']['name']} {call['function'].get('arguments')}")
+        if "seconds" in info:
+            print(f"  ({info['seconds']:.0f}s, read {info['read']}, {info['cached']} from cache)")
+
+    show(messages)
+    loop.work(Tools(case, price_list), messages, model, show)
+    db = journal.connect()
+    for finding in checks.findings(case, price_list.by_id) if case.done else []:
+        approval.propose(db, finding)
+        print(f"\nPROBLEM line {finding.line}: {finding.why}")
+
+
+def check(args):
+    model, db = Ollama(), journal.connect()
+    price_list = prices.PriceList(prices.load(args.prices), model)
+    cases = []
+    for bill in inbox.load(args.folder, model):
+        case, run = check_bill(bill, price_list, model, db)
+        found = checks.findings(case, price_list.by_id) if case.done else []
+        note = f"{len(found)} problems" if case.done else "NOT FINISHED, check it yourself"
+        if bill.from_photo:
+            note += ", read from a photo, so compare it with the paper"
+        print(f"{bill.id}  run {run}  {note}")
+        for finding in found:
+            approval.propose(db, finding)
+        cases.append(case)
+    for finding in checks.repeated_bills(cases):
+        approval.propose(db, finding)
+    print("Next: offgrid review")
+
+
+def review(args):
+    db = journal.connect()
+    for id, finding, seen in approval.waiting(db):
+        print(f"\n{finding['bill']} line {finding['line']}: {finding['kind']}\n  {finding['why']}")
+        print(f"  charged Rs {finding['charged']}, should be Rs {finding['expected']}")
+        answer = input("  Send this to the supplier? y, n, or Enter to decide later: ").strip().lower()
+        if answer in ("y", "n"):
+            approval.decide(db, id, seen, approved=answer == "y")
+    path = config.WORK / "report.md"
+    path.write_text(approval.report(db), encoding="utf-8")
+    print(f"\nWrote {path}")
+
+
+def show_trace(args):
+    print(trace.timeline(journal.connect(), args.run))
+
+
+def speed(args):
+    model = Ollama()
+    model.chat([{"role": "user", "content": "Hi"}])  # the first call also loads the model, so do not time it
+    reply = model.chat([{"role": "user", "content": "Count from 1 to 60 in words."}])
+    print(f"{config.MODEL}: {reply.tokens_written / reply.seconds:.1f} tokens a second")
+
+
+def missing():
+    """The commands that would fix what is not set up yet."""
+    commands = []
+    try:
+        installed = {m["model"].removesuffix(":latest") for m in ask("/api/tags")["models"]}
+    except ModelError:
+        raise SystemExit("Start Ollama first.") from None
+    for name in (config.MODEL, config.EMBED_MODEL):
+        if name not in installed:
+            commands.append(["ollama", "pull", name])
+    docker = shutil.which("docker")
+    if not docker or subprocess.run([docker, "info"], capture_output=True).returncode:  # noqa: S603
+        raise SystemExit("Start Docker Desktop first.")
+    if subprocess.run([docker, "image", "inspect", config.SANDBOX_IMAGE], capture_output=True).returncode:  # noqa: S603
+        commands.append(["docker", "build", "-t", config.SANDBOX_IMAGE, str(Path(__file__).parent)])
+    return commands
+
+
+def doctor(args):
+    for command in missing():
+        print(("RUN  " if args.fix else "FIX  ") + " ".join(command))
+        if args.fix:
+            subprocess.run(command, check=True)  # noqa: S603
+    if args.fix or not missing():
+        print("ok   everything is ready")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="offgrid", description="Checks supplier bills without the internet.")
+    commands = parser.add_subparsers(required=True)
+    for name, action in (("speed", speed), ("review", review)):
+        commands.add_parser(name).set_defaults(action=action)
+    p = commands.add_parser("doctor")
+    p.add_argument("--fix", action="store_true")
+    p.set_defaults(action=doctor)
+    p = commands.add_parser("watch")
+    p.add_argument("bill", type=Path)
+    p.add_argument("--prices", type=Path, required=True)
+    p.set_defaults(action=watch)
+    p = commands.add_parser("check")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--prices", type=Path, required=True)
+    p.set_defaults(action=check)
+    p = commands.add_parser("trace")
+    p.add_argument("run")
+    p.set_defaults(action=show_trace)
+    args = parser.parse_args()
+    config.check_private()
+    args.action(args)
+
+
+if __name__ == "__main__":
+    main()

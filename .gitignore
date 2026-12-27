@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+dist/
+work/
+data/
+# Real bills from a real shop. They never leave this computer, not even to GitHub or Claude Code.
+private/
