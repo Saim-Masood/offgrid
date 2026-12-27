@@ -4,17 +4,40 @@ on: [push, pull_request]
 permissions:
   contents: read # the robot may read the code and nothing else
 
+# Everything is pinned to a commit or digest. A tag can be moved to malicious code.
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      # STAGE 12: replace each tag with a full commit SHA. A tag can be moved to malicious code.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: docker build -t offgrid-sandbox src/offgrid
       - run: uv run pytest -q
 
-  # STAGE 12: add a job called "scan". docs/stages/12-pipeline.md lists the commands.
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, fetch-depth: 0 } # all history: an old secret is still a secret
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: docker run --rm -v "${PWD}:/repo" "$GITLEAKS" git /repo
+        env:
+          GITLEAKS: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+      - run: uv export --frozen --no-emit-project -o requirements.txt
+      # CVE-2026-137940 has no fix yet. It needs Pillow's ImageMath, which we never use, and photos
+      # are only opened in the sandbox. Remove this when Pillow is newer than 13.0.0.
+      - run: uvx pip-audit==2.10.1 -r requirements.txt --ignore-vuln CVE-2026-137940
+      - run: uvx zizmor==1.33.1 .github/workflows
+
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: uv build
+      - run: uv tool install dist/*.whl
+      - run: cd /tmp && offgrid --help
