@@ -55,6 +55,27 @@ The price: it asks. In the last set it asked about 26 of 76 lines.
 
 After this measurement I fixed one bug (a heading with the word TOTAL). The numbers above were counted again from the same readings and did not change.
 
+## Eight kinds of difficult photo on the public page (28 December 2026)
+
+48 generated photos that were not used while building the rules, six of each kind. Measured in the real page, in a browser.
+
+| Kind | Rows | Read right by itself | False accusations | Something wrong, and silent |
+| --- | --- | --- | --- | --- |
+| Faded print | 26 | 25 | 0 | 0 |
+| Neat handwriting (font) | 25 | 22 | 0 | 0 |
+| Dark, blurred photo | 24 | 22 | 0 | 0 |
+| Photo on its side | 23 | 22 | 0 | 0 |
+| Messy handwriting (font, bent) | 20 | 6 | 0 | 0 |
+| "Doctor" handwriting (joined font, bent, crossed out) | 24 | 6 | 0 | 0 |
+| **Digits written by real people** (MNIST) | 25 | **0** | 0 | 0 |
+| No receipt at all | 0 | - | 0 | - |
+
+- **Read this honestly:** the page cannot read the numbers of real, untidy handwriting. It shows close-ups, a person types the numbers, and the page does the sums.
+- One picture of the six without a receipt was taken for one: the page asked about 3 places.
+- The slowest photo took 22 seconds, with three browsers working at once. A photo on its side takes longest.
+- After the measurement I limited the guessing (a hang), cleaned names, and stopped address and date rows from being items. The table was counted again from the same readings: rows read right, false accusations and silent mistakes did not change.
+- The photos are made by a program. **No real receipt from a shop is measured yet.**
+
 ## The code without the AI
 
 A script that reads perfectly, on fresh sets (seeds 11 to 13), 27 Dec 2026.

@@ -81,7 +81,7 @@ offgrid/
 | `tests/` | Proves the promises | 11 test files, `conftest.py` | `pytest` runs each `test_` function in its own empty folder |
 | `evals/` | Measures how good the AI is | 5 Python files | `make_bills.py` plants mistakes, `run.py` checks the bills, `score.py` counts |
 | `docs/` | Remembers why | 8 pages, 3 pictures, 14 stage files | You read the page that fits your question |
-| `.github/workflows/` | Checks every change | 2 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag starts both |
+| `.github/workflows/` | Checks every change | 3 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag also starts `release.yml`, a merge that changes `site/` starts `pages.yml` |
 | `.claude/` | Sets up Claude Code | Settings, 2 commands | Claude reads it when a session starts |
 | `site/` | Shows the project to the public | See the table below | `page.js` gives a file to a reader, `bill.js` checks the sums, `thinking.js` shows the steps. Nothing to build |
 | `data/` | Bills to practise on | `practice/` (10 bills), `test/` (100 bills) | Each set has bills, prices and the right answers |
@@ -497,6 +497,7 @@ To see it as a website: `uv run python -m http.server -d site`, then open `http:
 | File | What it does |
 | --- | --- |
 | `.github/workflows/pipeline.yml` | Runs on every push, as three jobs side by side. **test:** style check, build the container, run all tests. **scan:** look for secrets in every old commit, for known holes in packages, and for unsafe settings in the workflows. **install:** build the program and install it like a stranger would |
+| `.github/workflows/pages.yml` | Puts `site/` online after a merge into `build-offgrid`. May write pages, and nothing else |
 | `.github/workflows/release.yml` | Runs on a version tag such as `v1.0.0`: test again, build the wheel, publish it on GitHub. Never used so far |
 | `.claude/settings.json` | Starts in plan mode, and locks `tests/` and `private/` for Claude |
 | `.claude/skills/stage/SKILL.md` | Your command `/stage 3`. Still from the first way of working: it tells Claude not to write the code |
@@ -823,7 +824,7 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
-| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured with handwriting fonts. No real receipt yet |
+| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured: digits by real people are not read, a person types them |
 | **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
@@ -1032,6 +1033,17 @@ photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
 - **What the numbers did not show:** the printed sample stopped working, and all my handwritten tests were green. Always try yesterday's things again.
 - **Not tested:** real handwriting. Fonts are tidier than people. **Photograph three real receipts from a local shop and try them:** that is worth more than 100 of mine.
 - **Lesson:** it is fine not to know. It is not fine to hide it.
+
+### 12. The doctor's handwriting, and going online (28 December)
+
+- **Situation:** "Have tests for every case, also messy handwriting like a doctor's." My test receipts were all neat fonts.
+- **Intuition:** a good assistant who cannot read a word does not invent it and does not throw the paper away. They hold it up and ask: "What does this say?"
+- **What I did:** eight kinds of bad photos: faded, neat, messy, doctor, digits of real people, dark and blurred, on its side, and no receipt at all.
+- **What happened:** of the rows with digits by real people, the page read **0 of 25**. But it accused nobody and hid nothing. It shows a close-up with empty boxes. In one try I typed ten numbers, and it found the planted 100 rupees at once.
+- **Lesson 1:** my first handwriting numbers (62 of 79) looked good because the test was easy. **A good result on an easy test tells you about the test.**
+- **Lesson 2:** the new rule broke the printed sample, for the second time. New tests show what you were looking for. Old samples show what you forgot.
+- **Online:** `pages.yml` publishes the folder `site/` after a merge. There is no server of mine behind it: GitHub hands out the files, and everything else happens in the visitor's browser.
+- **Not tested:** a real receipt from a real shop. This is still the most useful thing you can do.
 
 ### What comes next, and why in this order
 

@@ -1,0 +1,31 @@
+# Puts the folder site/ online. Only after a merge, so only after all three checks passed.
+name: pages
+on:
+  push:
+    branches: [build-offgrid]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # a half-published page is worse than an old one
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write # publish the page
+      id-token: write # prove to GitHub Pages that this workflow sent it
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: site }
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

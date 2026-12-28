@@ -34,15 +34,40 @@ function evenLight(canvas) {
 }
 
 /** Reads a picture twice, as it is and with even light. The two make different mistakes, so they can check each other. */
-async function readCanvas(canvas) {
-  const rows = (await readOnce(canvas)).map((row) => ({ ...row, first: row.text, second: "" }));
+async function readCanvas(given) {
+  const { canvas, found } = await upright(given), rows = found.map((row) => ({ ...row, first: row.text, second: "" }));
   const middle = ({ box }) => (box.top + box.bottom) / 2;
   for (const row of await readOnce(evenLight(canvas))) {
     const twin = rows.find((one) => !one.second && Math.abs(middle(one) - middle(row)) < (row.box.bottom - row.box.top) / 2);
     if (twin) twin.second = row.text;
     else rows.push({ ...row, first: "", second: row.text });
   }
-  return rows.sort((a, b) => middle(a) - middle(b));
+  return { canvas, rows: rows.sort((a, b) => middle(a) - middle(b)) };
+}
+
+function turned(canvas, quarters, size = 1) {
+  const [w, h] = [canvas.width * size, canvas.height * size], out = quarters % 2 ? canvasOf(h, w) : canvasOf(w, h), brush = out.getContext("2d");
+  brush.translate(out.width / 2, out.height / 2);
+  brush.rotate((quarters * Math.PI) / 2);
+  brush.drawImage(canvas, -w / 2, -h / 2, w, h);
+  return out;
+}
+
+/** How much was really read: letters and digits in rows that the reader was fairly sure of. */
+const readable = (rows) => rows.filter((row) => row.sure > 55).reduce((sum, row) => sum + (row.text.match(/[a-z0-9]/gi) ?? []).length, 0);
+
+/** The first reading. If hardly anything can be read, the photo may lie on its side: try the other directions, small and quick. */
+async function upright(canvas) {
+  const found = await readOnce(canvas);
+  if (readable(found) >= 25) return { canvas, found };
+  let best = { quarters: 0, much: Math.max(12, readable(found) * 1.5) };
+  for (const quarters of [1, 3, 2]) {
+    const much = readable(await readOnce(turned(canvas, quarters, 0.6)));
+    if (much > best.much) best = { quarters, much };
+  }
+  if (!best.quarters) return { canvas, found };
+  const right = turned(canvas, best.quarters);
+  return { canvas: right, found: await readOnce(right) };
 }
 
 async function readOnce(canvas) {
@@ -69,7 +94,7 @@ async function readPhoto(file) {
   const size = Math.min(2, WIDEST / Math.max(photo.width, photo.height)), // small letters are read better when they are larger
     canvas = canvasOf(photo.width * size, photo.height * size);
   canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
-  return { canvas, rows: await readCanvas(canvas), how: "photo" };
+  return { ...(await readCanvas(canvas)), how: "photo" };
 }
 
 let pdf = null;
@@ -95,7 +120,7 @@ async function readPdf(file) {
       rows.push(...rowsOf((await one.getTextContent()).items, n === 1 ? natural : null));
     }
     if (rows.length) return { ...withoutEmptyPaper(canvas, rows), how: "pdf", left: document.numPages - MOST_PAGES };
-    return { canvas, rows: await readCanvas(canvas), how: "scan", left: document.numPages - 1 }; // only a picture inside
+    return { ...(await readCanvas(canvas)), how: "scan", left: document.numPages - 1 }; // only a picture inside
   } finally {
     loading.destroy();
   }
@@ -185,7 +210,10 @@ function fill() {
       if (field !== "name") input.inputMode = "decimal";
       input.addEventListener("input", () => {
         line[field] = field === "name" ? input.value : Bill.number(input.value);
-        line.sure = true; // a person looked at it
+        judge();
+      });
+      input.addEventListener("change", () => { // finished typing, so a person has looked at this line
+        if (line.sure === false && [line.quantity, line.price, line.total].every((x) => x !== null)) line.sure = true;
         judge();
       });
       cell.append(input);
@@ -217,7 +245,7 @@ function judge() {
     say(`${wrong.length === 1 ? "1 mistake" : `${wrong.length} mistakes`} found. ${Bill.show(over)} too much.`, true);
   } else if (checked < mine.lines.length) say(`No mistake seen, but only ${checked} of ${mine.lines.length} lines could be checked.`);
   else say(found.length ? "The sums are right, but look at the marked lines." : "No mistake in the sums.");
-  $("advice").textContent = !mine.lines.length ? "Try a sharper photo from straight above, or add the lines yourself." : doubts ? "A number there may be a mistake of the shop, or a mistake of the reader. Only you can see which. The page accuses nobody before you looked." : "Compare the table with your bill. You know best what you bought.";
+  $("advice").textContent = !mine.lines.length ? "Try a sharper photo from straight above, or add the lines yourself." : found.filter((one) => one.known === false).length > 1 ? "This handwriting is hard to read. Look at the close-ups and type the numbers you see. The page does the sums." : doubts ? "A number there may be a mistake of the shop, or a mistake of the reader. Only you can see which. The page accuses nobody before you looked." : "Compare the table with your bill. You know best what you bought.";
   mark(found);
   tell(found);
 }
@@ -234,7 +262,7 @@ function ask(one, row, cell) {
     cell.prepend(close);
   }
   if (!one.known) return;
-  const yes = make("button", "Yes, that is what it says");
+  const yes = make("button", one.yes ?? "Yes, that is what it says");
   yes.type = "button";
   yes.addEventListener("click", () => {
     if (one.line === null) mine.totalSure = true;

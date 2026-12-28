@@ -492,6 +492,31 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 ---
 
+## Stage 14, part 5. Every kind of bad photo, then online
+
+**Files:** `site/bill.js` (`signs`), `site/page.js` (`upright`), `.github/workflows/pages.yml`
+
+**What:** eight kinds of difficult photos, each with known answers. The page now turns a sideways photo upright, shows unreadable rows as close-ups with empty boxes, and says so when it found no total.
+
+**Why:** fonts are too tidy. So I drew receipts with **digits written by real people** (MNIST, a public collection of 70,000 handwritten digits). MNIST stays on my computer, it is not in the project.
+
+| What I found | What I did |
+| --- | --- |
+| Digits of real people: almost no row read correctly, and most rows **not shown at all** | A row with a name and two number-like groups side by side is shown, and a person types |
+| One bill with an unread total got no warning | "No total was read. If there is one on the paper, fill it in below." |
+| A photo on its side cannot be read | If hardly anything can be read, try the other three directions, small and quick |
+| 10 strange groups like `BBBBBB8` froze the page for 8 seconds | At most 12 guesses for a group, and 6 groups in a row. Now under 0.1 seconds |
+| **My new rule took a heading row of the printed sample for an item.** None of my 96 photos had an address or a date | Number-like groups must stand side by side. Dates, times and phones do not count. A test for each |
+
+| Alternative | Why not |
+| --- | --- |
+| A bigger handwriting model in the browser | A far larger download. Three close-ups and ten typed numbers also work, and are never wrong in secret |
+| Say "unreadable, sorry" | The person can read it. The sums are the boring part, and the code still does them |
+
+**`pages.yml`** puts `site/` online after a merge. It runs only on the protected branch, so only after all three checks. It may write pages and nothing else, and every step is fixed to an exact version.
+
+---
+
 ## Three holes closed on 28 December
 
 | Hole | Why it mattered | The fix |
@@ -951,6 +976,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -1078,6 +1104,49 @@ def test_a_heading_with_the_word_total_does_not_end_the_bill():
         ("TOTAL 320", "TOTAL 320"),
     ]
     assert numbers(handwritten(*rows)) == [(4, 80, 320, True)]
+
+
+def test_a_scrawl_is_shown_empty_for_a_person_to_fill_in():
+    """These are real readings of digits that real people wrote."""
+    rows = [
+        ("Al Noor Store", "Al Noor Store"),
+        ("Soap \u00ae 80 \\&O", "Soap & 80 \\&O"),
+        ("Biskut \\R 95 //40", "Biskut \\R 95 //40"),
+        ("Total Ws 20", "Total Ws 20"),
+    ]
+    bill = handwritten(*rows)
+    assert [x["name"] for x in bill["lines"]] == ["Soap", "Biskut"]
+    assert numbers(bill) == [(None, None, None, False)] * 2
+    assert all(x["doubt"] for x in bill["found"])
+
+
+def test_a_misspelled_total_is_still_the_total():
+    bill = handwritten(("Milk 2 280 560", "MUk 2 280 560"), ("Tote 560", "Tote 560"))
+    assert (bill["total"], bill["found"]) == (560, [])
+
+
+def test_a_missing_total_is_not_kept_quiet():
+    bill = handwritten(("Milk 2 280 560", "Milk 2 280 560"), ("~", ""))
+    assert "No total was read" in bill["found"][0]["why"]
+
+
+@pytest.mark.parametrize("rows", [[], [("", "")], [("Call Ali at 5", ""), ("Meeting 14 March", "Room 204")]])
+def test_a_picture_that_is_no_receipt_gives_no_lines(rows):
+    bill = handwritten(*rows)
+    assert (bill["lines"], bill["found"]) == ([], [])
+
+
+def test_strange_signs_do_not_hang_the_page():
+    """Every B can be an 8 or a 3, so a long row could become endless work."""
+    start = time.monotonic()
+    handwritten(("BBBBBB8 " * 40, "BBBBBB8 " * 40))
+    assert time.monotonic() - start < 10
+
+
+@pytest.mark.parametrize("row", ["Dale 14/12/2026 18:42", "Shop 14 Street 7", "Pn 0300 1234567"])
+def test_a_misread_heading_is_not_a_scrawled_item(row):
+    bill = handwritten((row, row), ("Milk 2 280 560", "Milk 2 280 560"), ("Total 560", "Total 560"))
+    assert (len(bill["lines"]), bill["found"]) == (1, [])
 ```
 
 </details>

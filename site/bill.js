@@ -94,13 +94,13 @@
       else return [];
       if (at && at === core.length - 1 && !/\d/.test(sign)) all = [...all, ...before.map((x) => ({ text: x.text, cost: x.cost + 1 }))]; // "1550p" can be 1550 and a stroke
     }
-    return all.filter((x) => /^\d+(?:\.\d+)?$/.test(x.text) && Number(x.text) > 0).map((x) => ({ value: Number(x.text), cost: x.cost }));
+    return all.filter((x) => /^\d+(?:\.\d+)?$/.test(x.text) && Number(x.text) > 0).map((x) => ({ value: Number(x.text), cost: x.cost })).sort((a, b) => a.cost - b.cost).slice(0, 12); // more would take minutes on a strange photo
   }
 
   /** The numbers of one row, from two readings. Only what was read by at least one of them can come out. */
   function prove(readings) {
     let best = null, rival = false;
-    const places = readings.map((row) => row.replace(/([\d\w])\s*[=×]\s*/g, "$1 = ").split(/[\s=]+/).map(guesses).filter((x) => x.length));
+    const places = readings.map((row) => row.replace(/([\d\w])\s*[=×]\s*/g, "$1 = ").split(/[\s=]+/).map(guesses).filter((x) => x.length).slice(-6));
     // The two readings can only be mixed place by place if they saw equally many numbers.
     const mixed = places.length === 2 && places[0].length === places[1].length ? [places[0].map((x, i) => [...x, ...places[1][i]])] : places;
     for (const row of mixed) row.forEach((totals, k) => row.slice(0, k).forEach((prices, j) => row.slice(0, j).forEach((quantities) => {
@@ -115,6 +115,18 @@
     return rival ? null : best;
   }
 
+  /** How many groups next to each other look like a number, also a badly read one such as "\\&O"?
+   * Not "1kg", a date, a time or a phone. And in "Shop 14 Street 7" the numbers stand apart. */
+  function signs(row) {
+    let run = 0, longest = 0;
+    for (const piece of row.replace(/(^|[\s\d])[xX×](?=[\s\d])/g, "$1 ").split(/[\s=]+/).filter(Boolean)) {
+      const like = /[\d\\|/©®¢£#&$§%¥€]/.test(piece) && !/^\W*\p{L}{3}|^\W*[\dlIS]+\s?(?:kg|g|gm|ml|l|ltr)\W*$|^\d{1,4}[-/.:]\d{1,2}(?:[-/.:]\d{1,4})?$|^\+?0\d{2,}/iu.test(piece);
+      run = like ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    return longest;
+  }
+
   /** No sum fits. Then take the last three numbers as they stand, quantity, price, total, for a person to look at. */
   function inOrder(readings) {
     const [most] = readings.map((row) => row.split(/[\s=]+/).map(guesses).filter((x) => x.length)).sort((a, b) => b.length - a.length);
@@ -127,21 +139,22 @@
   function readTwice(rows) {
     const either = rows.map((row) => row.first || row.second), bill = read(either), other = read(rows.map((row) => row.second || row.first));
     // "ITEM QTY PRICE TOTAL" is a heading, so the word alone is not enough: a number must follow it.
-    const isTotal = (text) => TOTAL.test(text) && !SUBTOTAL.test(text) && /\d/.test(text);
+    const isTotal = (text) => (TOTAL.test(text) && !SUBTOTAL.test(text) && /\d/.test(text)) || (/^\W*[t7][o0][tfl]\w{0,2}\b/i.test(text) && signs(text) === 1);
     const totalAt = rows.findIndex((row) => isTotal(row.first) || isTotal(row.second)), lines = [];
     rows.forEach((row, at) => {
       if ((totalAt >= 0 && at >= totalAt) || NOT_A_LINE.test(either[at]) || ADDED.test(either[at])) return;
       const plain = bill.lines.find((x) => x.rows.includes(at)), spare = other.lines.find((x) => x.rows.includes(at)), proof = prove([row.first, row.second].filter(Boolean));
-      const numbers = Math.max(...[row.first, row.second].map((x) => x.split(/[\s=]+/).filter((piece) => guesses(piece).length && /\d/.test(piece)).length));
-      const base = plain ?? spare ?? (numbers >= 2 && /\p{L}{3}/u.test(either[at]) ? { name: either[at].replace(/[\d@=×/|-]+/g, " ").replace(/\s+/g, " ").trim(), rows: [at], quantity: null, price: null, total: null } : null);
-      if (!base || (!proof && numbers < 2)) return;
+      // A scrawl: a name, and at least two groups that look like numbers. Show the row, and let a person type it.
+      const scrawl = Math.max(signs(row.first), signs(row.second)) >= 2 && /\p{L}{2}/u.test(row.first + " " + row.second);
+      const base = plain ?? spare ?? (scrawl ? { name: either[at].replace(/\s+\S*[^\p{L}\s].*$/u, "").trim(), rows: [at] } : null);
+      if (!base || (!proof && !scrawl)) return;
       if (proof) lines.push({ ...base, quantity: proof.quantity, price: proof.price, total: proof.total, sure: true, guessed: proof.cost > 0 });
-      else lines.push({ ...base, ...inOrder([row.first, row.second]), sure: false });
+      else lines.push({ ...base, quantity: null, price: null, total: null, ...inOrder([row.first, row.second]), sure: false });
       // Every total that this row could have. The grand total may prove one of them later.
       lines.at(-1).others = [row.first, row.second].flatMap((x) => (x.split(/[\s=]+/).map(guesses).filter((all) => all.length).at(-1) ?? []).map((one) => one.value));
     });
     const sum = lines.reduce((all, line) => all + (line.total ?? 0), 0);
-    const totals = totalAt < 0 ? [] : [rows[totalAt].first, rows[totalAt].second].flatMap((x) => guesses(x.replace(/^.*?t[o0]ta[l1i]\s*/i, "").replaceAll(" ", "")).sort((a, b) => a.cost - b.cost).map((one) => one.value));
+    const totals = totalAt < 0 ? [] : [rows[totalAt].first, rows[totalAt].second].flatMap((x) => guesses(x.replace(/^.*?t[o0]ta[l1i]\s*|^\W*\p{L}\S*\s+/iu, "").replaceAll(" ", "")).sort((a, b) => a.cost - b.cost).map((one) => one.value));
     const total = totals.find((x) => same(x, sum)) ?? totals[0] ?? bill.total ?? other.total;
     // A misread total can fit its own line by chance. Then the grand total is wrong by exactly the difference.
     if (total !== null && !same(total, sum)) for (const line of lines) if (line.others.some((x) => same(x - line.total, total - sum))) line.sure = false;
@@ -154,7 +167,7 @@
     // One line in doubt: the grand total says what it must be. Offer that, if the reader saw it too. A person still decides.
     const doubtful = lines.filter((line) => !line.sure), rest = lines.reduce((all, line) => all + (line.sure ? line.total : 0), 0);
     if (doubtful.length === 1 && total !== null) doubtful[0].total = doubtful[0].others.find((x) => same(x, total - rest)) ?? doubtful[0].total;
-    for (const line of lines) line.name = line.name.replace(/\s+\S*\d{3}\S*$/, "");
+    for (const line of lines) line.name = line.name.replace(/\s+\S*\d{3}\S*$|\s+\S*[\\/|®©¢£#&§%¥€].*$/, "");
     return { ...bill, lines, total, totalRow: totalAt < 0 ? null : totalAt, totalSure: total !== null && same(total, lines.reduce((all, line) => all + (line.total ?? 0), 0)) };
   }
 
@@ -188,6 +201,8 @@
     // Some shops print tax that is already inside the prices, so both ways of adding are honest.
     const ways = [sum, sum + bill.added, sum - bill.taken, sum + bill.added - bill.taken];
     const open = found.some((one) => one.doubt);
+    if (bill.total === null && bill.totalSure === false && bill.lines.length && !open)
+      found.push({ line: null, over: 0, ask: true, doubt: true, known: true, yes: "It has no total", why: "No total was read. If there is one on the paper, fill it in below." });
     if (bill.total !== null && bill.lines.length && !open && !ways.some((way) => same(way, bill.total))) {
       if (bill.totalSure === false) found.push({ line: null, over: 0, ask: true, doubt: true, known: true, why: `The lines add up to ${show(ways[3])}. Is the total really ${show(bill.total)}? If it is, look for a line that is missing here, and add it.` });
       else       found.push({ line: null, over: Math.max(0, bill.total - ways[3]), ask: bill.total < ways[3], why: `The lines add up to ${show(ways[3])}, the bill says ${show(bill.total)}.` });
