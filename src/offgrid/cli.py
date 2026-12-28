@@ -8,6 +8,8 @@ from .case import Case
 from .model import ModelError, Ollama, ask
 from .tools import SPECS, Tools
 
+SAMPLES = Path(__file__).parent / "samples"
+
 
 def recall(bill, agreed, db):
     """What the journal knows about this bill. Asks no model."""
@@ -64,11 +66,11 @@ def matches(case, price_by_id):
     return rows
 
 
-def check_folder(folder, price_file, db):
+def check_folder(folder, price_file, db, only=None):
     """Check every bill and put the problems on the waiting list. Gives each result as soon as it is known."""
     model, cases = Ollama(), []
     price_list = prices.PriceList(prices.load(price_file), model)
-    for bill in inbox.load(folder, model):
+    for bill in inbox.load(folder, model, only):
         case, run = check_bill(bill, price_list, model, db)
         found = checks.findings(case, price_list.by_id) if case.done else []
         for finding in found:
@@ -105,7 +107,15 @@ def review(args):
 
 
 def open_desk(args):
-    server.serve(args.folder, args.prices, check_folder, recall)
+    folder, price_file = args.folder, args.prices
+    if bool(folder) != bool(price_file):
+        raise SystemExit("Give a folder and --prices, or neither to try the sample bills.")
+    if not folder:
+        config.WORK = config.WORK / "try"  # so that samples never mix with a shop's own decisions
+        folder, price_file = config.WORK / "bills", SAMPLES / "prices.csv"
+        if not folder.exists():
+            shutil.copytree(SAMPLES / "bills", folder)
+    server.serve(folder, price_file, check_folder, recall)
 
 
 def show_trace(args):
@@ -160,11 +170,14 @@ def main():
     p.add_argument("bill", type=Path)
     p.add_argument("--prices", type=Path, required=True)
     p.set_defaults(action=watch)
-    for name, action in (("check", check), ("open", open_desk)):
-        p = commands.add_parser(name)
-        p.add_argument("folder", type=Path)
-        p.add_argument("--prices", type=Path, required=True)
-        p.set_defaults(action=action)
+    p = commands.add_parser("check")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--prices", type=Path, required=True)
+    p.set_defaults(action=check)
+    p = commands.add_parser("open")
+    p.add_argument("folder", type=Path, nargs="?")
+    p.add_argument("--prices", type=Path)
+    p.set_defaults(action=open_desk)
     p = commands.add_parser("trace")
     p.add_argument("run")
     p.set_defaults(action=show_trace)

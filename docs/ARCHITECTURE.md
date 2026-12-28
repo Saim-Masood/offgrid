@@ -99,7 +99,7 @@ Next: choose_prices.
 | `trace.py` | See what happened | stage 8 | 20 |
 | `inbox.py` | Open PDFs and photos | stage 10 | 58 |
 | `mcp_server.py` | Let other AI apps ask | stage 11 | 26 |
-| `server.py`, `desk/` | The page on this computer | stage 14 | 200, and the page |
+| `server.py`, `desk/` | The page on this computer | stage 14 | 280, and the page |
 | `case.py`, `cli.py` | One bill's facts; the commands | given | 67, 143 |
 
 If your file is more than 1.5 times longer, stop and ask what you could delete.
@@ -206,6 +206,14 @@ These names and shapes are fixed, because the tests depend on them.
 - **What I give up:** a new door to defend. Any website open in the same browser can try to call it. It needs a secret key for each start, checks the address, and never shows bill text as code.
 - **New package:** three.js 0.188.0 for the 3D bill, as two files inside the program, so it works without internet. The page also works without 3D.
 - **What would change my mind:** a second user in the shop, who needs a login and a real server.
+
+### 7. Put in a bill, and watch each step
+
+- **Chose:** the page takes a photo, PDF or text file, shows every step with its scores, and opens with sample bills if no folder is given.
+- **Rejected:** a public website that checks uploaded bills (they would leave the shop, and need a paid computer), and showing the model's private thinking.
+- **Why:** people believe a result they can follow. Private thinking is off because it costs minutes for each step here. And it is a story the model tells, not a proof. What it **did**, and what the code answered, are facts from the journal.
+- **What I give up:** a new way in for strange files. The size, the kind and the name are checked, and a file is still opened only in the sandbox.
+- **What would change my mind:** a faster computer, where thinking costs seconds.
 
 ## What can fail
 

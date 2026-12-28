@@ -7,6 +7,7 @@ sessionStorage.setItem("key", key); // so that reloading the page still works
 history.replaceState(null, "", "/");
 
 let state = null, last = "", current = null, problem = null, shown = null, busy = false;
+let view = "result", story = null, since = 0, photos = new Map();
 let counter = null;
 try {
   counter = createCounter($("scene"), (row) => pick(row));
@@ -24,7 +25,10 @@ function asText(on) {
 
 async function call(path, body) {
   const options = { headers: { "X-Offgrid-Key": key } };
-  if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
+  if (body instanceof File) {
+    Object.assign(options, { method: "POST", body });
+    options.headers["X-File-Name"] = encodeURIComponent(body.name);
+  } else if (body) Object.assign(options, { method: "POST", body: JSON.stringify(body) });
   let answer;
   try {
     answer = await fetch(path, options);
@@ -103,7 +107,7 @@ function words(b) {
   if (b.state === "working") return [step(b), "This takes some minutes for each bill. You can decide about other bills while you wait."];
   if (b.state === "unfinished") return ["Check this bill by hand", "The AI did not finish it, so nothing here has been judged."];
   if (b.state === "broken") return ["This file cannot be opened", "Check the paper bill by hand, and ask the supplier for a new copy."];
-  if (b.state === "new") return ["Not checked yet", state.running ? "It is waiting for its turn." : "Start the check at the top of the page."];
+  if (b.state === "new") return ["Not checked yet", state.running ? "Another bill is being checked." : "The AI on this computer reads it. That takes some minutes, and nothing is sent anywhere."];
   if (state.findings.some((f) => f.bill === b.id)) return ["You have decided everything on this bill", "The letter holds the problems you put in it."];
   return ["No overcharge found", "Look at the products below before you pay. A wrong match can hide a mistake."];
 }
@@ -114,6 +118,7 @@ function drawLedger() {
   $("title").textContent = title;
   $("why").textContent = why + (b?.photo ? " This bill was read from a photo, so compare it with the paper." : "");
   $("sums").hidden = $("decide").hidden = !problem;
+  $("check-one").hidden = state.running || !["new", "unfinished"].includes(b?.state);
   if (problem) {
     $("charged").textContent = rupees(problem.charged);
     $("expected").textContent = rupees(problem.expected);
@@ -161,7 +166,7 @@ async function drawPaper(b) {
   if (shown?.id !== b.id || shown.text !== text) {
     shown = { id: b.id, text, read: 0 };
     $("paper").replaceChildren(...text.split("\n").map((row) => element("li", row || " ")));
-    const landing = counter?.show(text);
+    const landing = counter?.show(text, b.text ? null : photos.get(b.id));
     for (const f of state.findings.filter((f) => f.bill === b.id && f.state !== "waiting")) counter?.imprint(rowsOf(b, f), f.state === "approved");
     await landing;
   }
@@ -183,6 +188,69 @@ function draw() {
   drawLedger();
   counter?.pile(state.bills.filter((b) => finished(b) && b.id !== current).length);
   if (bill()) drawPaper(bill());
+  drawView();
+}
+
+// The second view: what it did, step by step.
+async function drawView() {
+  const b = bill(), told = Boolean(b?.steps) || b?.state === "working";
+  $("views").hidden = !told;
+  if (!told) view = "result";
+  $("result").hidden = view !== "result";
+  $("thinking").hidden = view !== "steps";
+  $("see-result").setAttribute("aria-pressed", view === "result");
+  $("see-steps").setAttribute("aria-pressed", view === "steps");
+  $("see-steps").textContent = b?.state === "working" ? "What it is doing" : "What it did";
+  $("play").hidden = b?.state === "working";
+  if (view !== "steps") return;
+  try {
+    const next = await call("/api/story", { bill: b.id });
+    if (current !== next.bill) return; // another bill was chosen meanwhile
+    if (story?.bill !== next.bill || story.steps.length !== next.steps.length) since = Date.now();
+    story = next;
+    Thinking.draw($("steps"), story);
+    clock();
+  } catch (error) {
+    complain(error.message);
+  }
+}
+
+function clock() {
+  const b = bill(), seconds = Math.round((Date.now() - since) / 1000);
+  $("now").textContent = b?.state === "working" ? `${step(b)}: ${seconds} seconds since the last step` : "";
+}
+
+function see(which) {
+  view = which;
+  drawView();
+}
+
+async function add(file) {
+  if (!file || busy) return;
+  complain("");
+  try {
+    const { added, ...next } = await call("/api/add", file);
+    if (file.type.startsWith("image/")) photos.set(added, await createImageBitmap(file).catch(() => null));
+    take(next);
+    view = "result";
+    current = added;
+    draw();
+    $("title").focus();
+  } catch (error) {
+    complain(error.message);
+  }
+}
+
+async function start(only) {
+  complain("");
+  try {
+    take(await call("/api/check", only ? { bill: only } : {}));
+    complain(state.stopped);
+    if (only) view = "steps";
+    draw();
+  } catch (error) {
+    complain(error.message);
+  }
 }
 
 function choose(id) {
@@ -236,11 +304,30 @@ async function decide(approved) {
 $("yes").addEventListener("click", () => decide(true));
 $("no").addEventListener("click", () => decide(false));
 $("as-text").addEventListener("click", () => asText($("paper").hidden));
-$("check").addEventListener("click", async () => {
-  $("check").disabled = true;
-  try { take(await call("/api/check", {})); complain(state.stopped); draw(); } catch (error) { complain(error.message); }
-  $("check").disabled = false;
+$("check").addEventListener("click", () => start());
+$("check-one").addEventListener("click", () => start(current));
+$("see-result").addEventListener("click", () => see("result"));
+$("see-steps").addEventListener("click", () => see("steps"));
+$("play").addEventListener("click", () => {
+  const b = bill();
+  Thinking.play($("steps"), story, (part) => { // the paper follows the story
+    if (part.words[0] === "It copied the bill") b.lines.forEach((line) => counter?.dot(line.rows));
+    const wrong = story.judged.findIndex((x) => x.why);
+    if (part.words[0] === "It compared every line" && wrong >= 0) counter?.ring(b.lines[wrong].rows);
+  });
 });
+$("add").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", () => { add($("file").files[0]); $("file").value = ""; });
+let over = 0;
+for (const kind of ["dragenter", "dragover", "dragleave", "drop"]) {
+  document.addEventListener(kind, (event) => {
+    event.preventDefault(); // or the browser would open the file itself
+    if (kind === "dragenter") over++;
+    if (kind === "dragleave") over--;
+    if (kind === "drop") { over = 0; add(event.dataTransfer.files[0]); }
+    $("drop").hidden = !over;
+  });
+}
 $("open-letter").addEventListener("click", () => {
   const any = state?.findings.some((f) => f.state === "approved");
   $("letter-text").textContent = any ? state.letter : "The letter is empty. It fills when you put a problem in it.";
@@ -255,5 +342,6 @@ $("copy").addEventListener("click", async () => {
 $("close").addEventListener("click", () => $("letter").close());
 
 await refresh();
+setInterval(() => { if (view === "steps") clock(); }, 1000);
 setInterval(() => { if (state?.running && !document.hidden) refresh(); }, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

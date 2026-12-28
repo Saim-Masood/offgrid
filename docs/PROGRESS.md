@@ -2,7 +2,7 @@
 
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
-**Now:** Claude built stages 0 to 14 on the branch `build-offgrid`, all on GitHub (pull request 2). All 97 tests pass there, with real Docker
+**Now:** stages 0 to 14 are on GitHub (pull request 2), where all 97 tests pass with real Docker. Newer, only on this laptop: adding bills and watching the steps
 **Next action:** plug in, open Docker and Ollama, close the browser, then double-click `work/practice.cmd`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
@@ -20,7 +20,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 | 10 Photos | Thu 21 Jan | | Built. Works in real Docker up to 108 MP. No real bill photographed yet |
 | 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
 | 12 Pipeline | Sun 24 Jan | | All three jobs pass on GitHub, and refused a test attack (pull request 1). `build-offgrid` is protected since 27 Dec: no merge unless all three pass |
-| 14 The page | | | Built 28 Dec. Not tried with the real AI running, or by a shop owner |
+| 14 The page | | | Built 28 Dec. Add a photo or PDF, sample bills, every step shown (note 7). Not tried with the real AI running, or by a shop owner |
 | 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
@@ -28,6 +28,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - 27 Dec 2026: Claude writes the code and explains it in `WALKTHROUGH.md`. Before, you were to write it
 - 27 Dec 2026: show every match (note 4), and search by meaning alone (note 5)
 - 28 Dec 2026: a page on this computer (note 6), with three.js inside the program
+- 28 Dec 2026: show the steps and scores, not the model's private thinking (note 7)
 - 27 Dec 2026: one Ollama model in memory. Two did not fit next to a browser
 
 ## Known problems

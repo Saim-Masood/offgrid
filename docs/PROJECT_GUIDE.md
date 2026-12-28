@@ -43,7 +43,7 @@ offgrid/
 ├── pyproject.toml         P   the project's identity and settings
 ├── uv.lock                P T the exact version of every package
 ├── .gitignore             P   what must never be uploaded
-├── src/offgrid/           P   the program: 15 files, a Dockerfile, and the page in desk/
+├── src/offgrid/           P   the program: 15 files, a Dockerfile, the page in desk/, bills to try in samples/
 ├── tests/                 P   97 tests
 ├── .github/workflows/     P   the robot that checks every change
 ├── docs/                  P   design, security, results, runbook
@@ -76,13 +76,14 @@ offgrid/
 | Folder | What it does | What it contains | How its parts work together |
 | --- | --- | --- | --- |
 | `src/offgrid/` | Checks bills | 15 Python files, `Dockerfile` | `cli.py` starts everything, the others each do one job |
-| `src/offgrid/desk/` | The page a shop owner sees | 1 HTML file, 1 style file, 2 scripts of ours, three.js | `desk.js` asks `server.py` what is known and fills the page, `counter.js` moves the 3D bill |
+| `src/offgrid/desk/` | The page a shop owner sees | 1 HTML file, 2 style files, 3 scripts of ours, three.js | `desk.js` asks `server.py` what is known and fills the page, `counter.js` moves the 3D bill, `thinking.js` tells the steps |
+| `src/offgrid/samples/` | Lets you try Offgrid without a bill of your own | A price list, and three bills: text, PDF, photo | `offgrid open` without a folder copies the bills to `work/try/bills` |
 | `tests/` | Proves the promises | 11 test files, `conftest.py` | `pytest` runs each `test_` function in its own empty folder |
 | `evals/` | Measures how good the AI is | 5 Python files | `make_bills.py` plants mistakes, `run.py` checks the bills, `score.py` counts |
-| `docs/` | Remembers why | 8 pages, 2 pictures, 14 stage files | You read the page that fits your question |
+| `docs/` | Remembers why | 8 pages, 3 pictures, 14 stage files | You read the page that fits your question |
 | `.github/workflows/` | Checks every change | 2 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag starts both |
 | `.claude/` | Sets up Claude Code | Settings, 2 commands | Claude reads it when a session starts |
-| `site/` | Shows the project to the public | 1 web page | Opens in any browser, nothing to build |
+| `site/` | Shows the project to the public | `index.html`, `runs.js` (two real checks, recorded), and copies of `thinking.js` and `thinking.css` | `thinking.js` plays the recording. Nothing to build. A test compares the copies with the originals |
 | `data/` | Bills to practise on | `practice/` (10 bills), `test/` (100 bills) | Each set has bills, prices and the right answers |
 | `work/` | Remembers what happened | The database, the letter, saved vectors | The program makes and fills it |
 | `private/` | Will hold real bills | Nothing yet | Only you may open it |
@@ -200,9 +201,10 @@ cli.py ─> inbox.py ─> loop.py <─> model.py          (the AI reads)
 | Name | What it does |
 | --- | --- |
 | `Price`, `load` | One agreed price, and reading the CSV file |
-| `by_meaning` | Sorts prices by how near their meaning is |
+| `closeness` | How near two meanings are, as one number. 1 is the same |
+| `by_meaning` | Sorts prices by that number |
 | `pieces`, `by_spelling` | Sorts by shared groups of three letters. Now used only by the plain script and the measurement |
-| `PriceList` | The whole list, with a `search` |
+| `PriceList` | The whole list. `scored` gives the best three with their numbers, `search` the same without them |
 
 **The logic of `search`**
 
@@ -319,7 +321,7 @@ So you approve exact words, and nobody can change them behind you.
 
 **What it does:** shows one run, step by step, with the time. It only reads, so it can break nothing.
 
-**What it contains:** `describe` (one message in one line) and `timeline` (the whole run).
+**What it contains:** `describe` (one message in one line), `timeline` (the whole run, for the command) and `steps` (the whole run, for the page).
 
 **The logic:** read the saved steps in order, print one line for each message, add the seconds and tokens after each AI step, and end with the total time.
 
@@ -327,7 +329,7 @@ So you approve exact words, and nobody can change them behind you.
 
 **What it does:** turns a text file, PDF or photo into a `Bill`.
 
-**What it contains:** `READ_PDF` and `CLEAN_PHOTO` (two small programs that run *inside* the sandbox), `read_text`, `read_received`, `open_bill`, `load`.
+**What it contains:** `READ_PDF` and `CLEAN_PHOTO` (two small programs that run *inside* the sandbox), `read_text`, `read_received`, `open_bill`, `load`, and `put` (saves a file that came through the page).
 
 **The logic of `read_text`**
 
@@ -335,7 +337,9 @@ So you approve exact words, and nobody can change them behind you.
 2. Seen this exact file before? Use the text we kept, because reading a photo is slow.
 3. A PDF? Take the text out, in the sandbox.
 4. A photo? Turn and shrink it in the sandbox, which also removes hidden details such as the location. Then the AI reads it.
-5. Keep the text for next time.
+5. Keep the text for next time, and return what was kept. (Why not the first text? See story 9.)
+
+**The logic of `put`:** a stranger chose the name of this file. So keep only letters, digits, spaces, `-` and `_`. Accept five kinds of file. Never write over a bill: add a number. It only saves. Opening is the sandbox's job.
 
 `read_received` reads what the shop counted, from `bill-001.received.csv`. `load` goes through the whole folder. A broken file is reported, and the others go on.
 
@@ -355,11 +359,13 @@ So you approve exact words, and nobody can change them behind you.
 
 **The logic of one request**
 
-1. Is it one of six page files? Send it. There is nothing private in them.
+1. Is it one of eight page files? Send it. There is nothing private in them.
 2. Everything else needs the secret key and the right address. If not: refused.
 3. `/api/state`: read the journal, and send the bills, the problems and the letter.
-4. `/api/check`: start the check in a second worker, but never two at once.
-5. `/api/decide`: call `approval.decide`, with the fingerprint of what you saw.
+4. `/api/add`: at most 25 MB, then `inbox.put` saves it.
+5. `/api/check`: check one bill or all in a second worker, but never two checks at once.
+6. `/api/story`: every step of one bill, how near each product was, and the sums. The function `explain` collects them.
+7. `/api/decide`: call `approval.decide`, with the fingerprint of what you saw.
 
 #### `desk/`: the page itself
 
@@ -368,6 +374,7 @@ So you approve exact words, and nobody can change them behind you.
 | `index.html` | The parts of the page: top bar, bill, list, decision, letter | Only structure, no rules |
 | `desk.css` | Colours, sizes, the phone layout | Under 860 pixels, the parts stand below each other |
 | `desk.js` | Asks the server, fills the page, sends your decision | While a check runs, it asks every 3 seconds. Bill text is added only as text, never as code |
+| `thinking.js`, `thinking.css` | **What it did**: each step in plain words, with the scores as bars | `parts` turns the saved steps into sentences, `draw` shows them, `play` shows them one by one. Also used by the public page |
 | `counter.js` | The 3D counter: paper, ring, stamp, spike | Prints the bill on a sheet, moves it, and stops drawing when nothing moves |
 | `three.module.js`, `three.core.js` | three.js 0.188.0, a library for 3D. Not ours, not changed | `three.LICENSE` allows us to include it |
 
@@ -379,7 +386,8 @@ So you approve exact words, and nobody can change them behind you.
 | --- | --- |
 | `offgrid doctor --fix` | Asks Ollama and Docker what is missing, and installs it |
 | `offgrid check FOLDER --prices FILE` | Opens the bills, lets the AI work, runs the checks, prints every match, fills the waiting list |
-| `offgrid open FOLDER --prices FILE` | Opens the page in your browser |
+| `offgrid open` | Opens the page with three sample bills. Its decisions stay in `work/try` |
+| `offgrid open FOLDER --prices FILE` | Opens the page with your own bills |
 | `offgrid watch BILL --prices FILE` | The same for one bill, showing every step. It is not saved, so it cannot continue after a stop |
 | `offgrid review` | Shows each problem, asks y or n, writes `work/report.md` |
 | `offgrid trace RUN` | Shows what happened in one run |
@@ -446,7 +454,7 @@ So you approve exact words, and nobody can change them behind you.
 | `RUNBOOK.md` | It is 9 in the evening and something is broken. What do I do? |
 | `PROGRESS.md` | Where are we now? |
 | `BUILD_GUIDE.md` | The first way of working, where **you** typed the code |
-| `pipeline-refused.png`, `desk.png` | The pictures in the README |
+| `pipeline-refused.png`, `desk.png`, `steps.png` | The pictures in the README |
 
 **The 14 files in `docs/stages/`** all have the same shape: what you have at the end, the idea, the steps, "done when", and interview questions.
 
@@ -797,9 +805,10 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | --- | --- | --- | --- | --- |
 | **A page on this laptop, and commands** | A shop owner sees the bill and presses a button. Commands stay for testing | A website, a desktop app | A website: many shops, and data that may leave. A desktop app: when a browser is not allowed | Tested against attacks. Not yet with a shop owner |
 | **three.js, plain JavaScript** | Shows where the mistake is, works offline, nothing to build | React, flat pictures | React: many pages and people. Flat pictures: very old computers | Tested: draws nothing while idle |
+| **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
-| **One plain HTML page** | Nothing to build or update | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
+| **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
 
@@ -923,6 +932,38 @@ tools                 approval                 trace, evals          the page
 - **Why can it stop at any moment?** The journal. Every finished step is on disk, so a stop costs one step, not one night. We built that for power cuts, and now it solves another problem too.
 - **What happened:** three earlier runs were stopped by low memory. The new file is tested only up to "waiting for Docker".
 - **Lesson:** do not fight the machine. Make the work able to pause.
+
+### 9. Your own bill, and every step in the open (28 December)
+
+- **Situation:** you could look at results, but not put in a photo or PDF. And you had to believe the answer without seeing how it was found.
+- **Intuition:** a maths exam. The teacher does not only want "3,480". **Show your working**, then a mistake can be found, also by somebody else.
+- **What I did:**
+
+| Part | What you can do | Where |
+| --- | --- | --- |
+| **Add a bill** | Choose a photo, PDF or text file, or drop it on the page. Then **Check this bill**. As often as you like | `desk.js`, `put` in `inbox.py` |
+| **Sample bills** | `offgrid open`, without a folder. Three bills, each with one mistake: a high price, a wrong sum, an item billed twice | `samples/` |
+| **What it is doing** | Watch each step while it happens, with the seconds. Later, play it again | `thinking.js`, `trace.steps`, `explain` |
+| **Public page** | Play two real checks from 27 December, and change numbers to try the sums | `site/` |
+
+**How it matches, in one example.** The bill says "Noo Atta 5kg":
+
+```text
+Noor Wheat Flour 5 kg      76%   <- the AI chose this. Atta is wheat flour
+Noor Sugar 5 kg            74%
+Noor Basmati Rice 5 kg     74%
+```
+
+The percent is how near the two *meanings* are, not how sure the AI is. Even sugar got 74% for flour, so **the distance to the second place says more than the number itself**.
+
+- **Is this the AI's thinking?** No, and the page says so. Private thinking is switched off, because it costs minutes for each step here. You see what the AI **did** and what the code **answered**. For trust this is even better: a model can tell a nice story about its reasons, but the journal cannot.
+- **Why can the public page not check your bill?** Your bill would have to leave your computer. That breaks the one promise of this project. So it plays recordings, and says that they are recordings.
+- **What happened:**
+  - **The scores explained an old mistake.** "Saf Cheeni" (sugar) became rice. The three offers had 78.8%, 78.3% and 78.1%. That is a coin toss, and nobody could see it. Now the page writes "Close call" when first and second are less than 1 point apart. That limit is my opinion. It is not measured.
+  - **I found a bug in my own old code.** Some PDFs have a hidden sign at the end of a row (`\r`). The first reading had it, the saved copy did not. Other text gives another run id, so a finished check looked as if it had never happened. The page showed no steps, I thought my new page was broken, and the fault was in `inbox.py`.
+  - **One odd text file stopped the whole page.** Windows can save text in a way we could not read (UTF-16). Now strange letters become `�` and the other bills go on.
+- **What is not tested:** a new check with the real AI through this page, and the photo sample with the real AI. For my tests a script played the AI, because memory was short. The recordings are real.
+- **Lesson:** showing the working is not decoration. It found one weakness and one bug on its first day.
 
 ### What comes next, and why in this order
 

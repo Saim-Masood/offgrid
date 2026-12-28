@@ -43,17 +43,17 @@ def by_spelling(name, prices):
     return sorted(prices, key=score, reverse=True)
 
 
-def by_meaning(vector, prices, vectors):
-    """All prices, best first, by how close their vector is to this one.
+def closeness(one, other):
+    """Multiply two vectors number by number and add it all up. 1 means the same meaning.
 
-    Closeness = multiply the two vectors number by number and add it all up. vectors[price.name]
-    holds each price's vector. Ollama's vectors all have length 1, so this is the cosine.
+    Ollama's vectors all have length 1, so this is the cosine.
     """
+    return sum(a * b for a, b in zip(one, other, strict=True))
 
-    def closeness(price):
-        return sum(a * b for a, b in zip(vector, vectors[price.name], strict=True))
 
-    return sorted(prices, key=closeness, reverse=True)
+def by_meaning(vector, prices, vectors):
+    """All prices, best first, by how close their vector is to this one. vectors[price.name] holds each one."""
+    return sorted(prices, key=lambda price: closeness(vector, vectors[price.name]), reverse=True)
 
 
 class PriceList:
@@ -76,4 +76,14 @@ class PriceList:
 
     def search(self, names, count=3):
         """For each name, the best few prices by meaning. Decision note 5 says why spelling is not used."""
-        return [by_meaning(vector, self.prices, self.vectors)[:count] for vector in self.model.embed(names)]
+        return [[price for price, _ in best] for best in self.scored(names, count)]
+
+    def scored(self, names, count=3):
+        """The same prices with their closeness, so a person can see why they were offered."""
+        return [
+            [
+                (p, closeness(vector, self.vectors[p.name]))
+                for p in by_meaning(vector, self.prices, self.vectors)[:count]
+            ]
+            for vector in self.model.embed(names)
+        ]

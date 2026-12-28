@@ -354,7 +354,7 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 | Another website, open in the same browser, sends "approve" to our page | A secret key, new at every start. The other website does not know it |
 | A website points its own name at `127.0.0.1` (**DNS rebinding**) | The server checks which name was asked for |
 | A bill contains web code, to run it on the page (**XSS**) | Bill text is only ever added as text. And the browser is told to run nothing but our own files |
-| Someone asks for `/../config.py` | Only six files can be served, each by its exact name |
+| Someone asks for `/../config.py` | Only eight files can be served, each by its exact name |
 | Another computer in the shop's network | The server listens only on this computer |
 | The words changed after you looked | The same digest as in `review` |
 
@@ -378,6 +378,38 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 **How I tested it:** 30 tests, and a hidden browser that clicked through real AI results in a throwaway copy. A complete check ran through the page with a scripted reader. **Not tested:** a complete check with the real AI, because memory was short, and a real shop owner.
 
 **Say it in an interview:** "A local web page is not safe because it is local. Every website in the same browser can reach it."
+
+---
+
+## Stage 14, part 2. Your own bill, and every step in the open
+
+**Files:** `desk/thinking.js` and `.css` (new), `samples/` (new), `site/`, and changes in `server.py`, `inbox.py`, `prices.py`, `tools.py`, `case.py`, `trace.py`, `cli.py`
+
+**What:** add a photo, PDF or text file on the page and check it. Watch every step, with the similarity of each product. `offgrid open` alone starts with three sample bills. The public page plays two real recorded checks.
+
+**Why:** nobody should have to believe a result they cannot follow.
+
+**How I approached it:** first I asked what is *already* known. The journal had every message and its time. Only the similarity scores were thrown away after the search. So I save them with the case. The AI does not see them, so its prompt and all old run ids stay the same.
+
+| Choice | Why | The alternative |
+| --- | --- | --- |
+| Show steps from the journal | Facts, no extra time | The AI's private thinking. Minutes a step here, and it is a story, not a proof |
+| Ask every 3 seconds | Simple, and it was there already | A permanent connection (**WebSocket**). Better when words arrive every moment |
+| Send the file as it is, with its name in a header | Python has no reader for web forms any more | A form upload. Needs a new package |
+| One `thinking.js` for the laptop and the public page | They cannot tell different stories. A test compares the copies | Two versions |
+| Samples get their own `work/try` | A test decision must not land in a real letter | One shared folder |
+
+**The new door, attacked:** `../../evil.txt`, `C:\Windows\evil.txt`, `nul.txt` (a device in Windows), a name with 300 letters, `evil.exe`, a file over the limit, another website without the key, and the name of a bill that exists. No file landed outside the folder, and no bill was overwritten.
+
+**What broke:**
+
+- A chosen PDF stayed "Not checked" until its first step was saved. Now it says "Opening the file" at once.
+- The page showed no steps for a PDF. The cause was older: text with a hidden `\r` was different when read a second time, so the run id changed. `read_text` now always returns the saved text.
+- A text file in UTF-16 stopped the page, and `offgrid check` too. Now unreadable letters are shown as `�`.
+
+**What is left:** the "Close call" limit of 1 point is my opinion. A bill added on the page has no list of what arrived, so "not delivered" cannot be found for it. **Not tested:** the real AI on the new samples. A script played the AI.
+
+**Say it in an interview:** "I do not show the model's thinking. I show what it did, because that I can prove."
 
 ---
 
@@ -560,7 +592,9 @@ def test_one_broken_file_does_not_stop_the_others(tmp_path, no_docker, capsys):
 
 def test_a_number_from_the_wrong_row_is_refused(tools):
     """22 is on the bill, but beside the tea. Accepting it for the soap would hide a wrong sum."""
-    answer = tools.use(call("save_lines", bill_number="21719", lines=[LINES[0] | {"quantity": 22}, LINES[1]], total=7960))
+    answer = tools.use(
+        call("save_lines", bill_number="21719", lines=[LINES[0] | {"quantity": 22}, LINES[1]], total=7960)
+    )
     assert "the number 22 is not beside" in answer["content"]
 
 
@@ -590,14 +624,16 @@ import json
 import threading
 import time
 from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
-from offgrid import approval, checks, cli, journal, server
+from offgrid import approval, checks, cli, inbox, journal, sandbox, server
 from offgrid.case import money
 from offgrid.model import ModelError
 
-from .conftest import BILL
+from .conftest import BILL, GOOD_RUN, ScriptedModel
 
 KEY = "the-right-key"
 
@@ -618,7 +654,9 @@ def ask(desk):
 
         def ask(method, path, body=None, **headers):
             line = http.client.HTTPConnection("127.0.0.1", web.server_port, timeout=10)
-            line.request(method, path, body, {"X-Offgrid-Key": KEY} | {k.replace("_", "-"): v for k, v in headers.items()})
+            line.request(
+                method, path, body, {"X-Offgrid-Key": KEY} | {k.replace("_", "-"): v for k, v in headers.items()}
+            )
             answer = line.getresponse()
             return answer, answer.read()
 
@@ -665,7 +703,9 @@ def test_words_that_changed_are_refused(ask):
     assert len(approval.waiting(journal.connect())) == 1
 
 
-@pytest.mark.parametrize("path", ["/../config.py", "/..%2fconfig.py", "/desk/index.html", "/three.LICENSE", "/api/other"])
+@pytest.mark.parametrize(
+    "path", ["/../config.py", "/..%2fconfig.py", "/desk/index.html", "/three.LICENSE", "/api/other"]
+)
 def test_no_other_file_can_be_read(ask, path):
     assert ask("GET", path)[0].status == 404
 
@@ -716,6 +756,108 @@ def test_a_broken_file_is_shown_and_not_forgotten(desk, no_docker):
     desk.start()
     desk.worker.join(5)
     assert desk.state()["bills"][0]["state"] == "broken"
+
+
+@pytest.mark.parametrize(
+    ("name", "saved"),
+    [
+        ("my bill.PDF", "my bill.pdf"),
+        ("../../evil.txt", "evil.txt"),
+        ("C:\\Windows\\evil.txt", "evil.txt"),
+        ("bill-1.txt", "bill-1 2.txt"),
+        ("BILL-1.jpg", "BILL-1 2.jpg"),
+        ("nul.txt", "bill nul.txt"),
+        ("a.txt:hidden.txt", "a txt hidden.txt"),
+        (".txt.pdf", "txt.pdf"),
+        ("x" * 300 + ".png", "x" * 60 + ".png"),
+        ("\u0628\u0644.jpg", "\u0628\u0644.jpg"),
+    ],
+)
+def test_you_can_add_a_bill_and_no_name_can_hurt(ask, desk, name, saved):
+    before = {p.name for p in desk.folder.iterdir()}
+    answer, body = ask("POST", "/api/add", b"new", X_File_Name=quote(name))
+    assert answer.status == 200
+    assert {p.name for p in desk.folder.iterdir()} - before == {saved}
+    assert (desk.folder / "bill-1.txt").read_text(encoding="utf-8") == BILL
+    assert json.loads(body)["added"] == Path(saved).stem
+
+
+@pytest.mark.parametrize("name", ["evil.exe", "evil.html", "evil", "", "evil.txt.lnk", "..", "a.pdf/"[:-1] + ".js"])
+def test_other_kinds_of_files_are_refused(ask, desk, name):
+    assert ask("POST", "/api/add", b"new", X_File_Name=quote(name))[0].status == 400
+    assert len(list(desk.folder.iterdir())) == 1
+
+
+def test_another_website_cannot_add_a_file(ask, desk):
+    assert ask("POST", "/api/add", b"new", X_File_Name="evil.txt", X_Offgrid_Key="wrong")[0].status == 403
+    assert len(list(desk.folder.iterdir())) == 1
+
+
+def test_a_huge_file_is_refused_before_it_is_read(ask, desk, monkeypatch):
+    monkeypatch.setattr(server, "MOST_FILE_BYTES", 10)
+    assert ask("POST", "/api/add", b"x" * 11, X_File_Name="big.txt")[0].status == 400
+    assert len(list(desk.folder.iterdir())) == 1
+
+
+def test_only_the_chosen_bill_is_opened(tmp_path):
+    for name in ("a", "b"):
+        (tmp_path / f"{name}.txt").write_text(BILL, encoding="utf-8")
+    assert [bill.id for bill in inbox.load(tmp_path, None, "b")] == ["b"]
+
+
+def test_the_story_shows_each_step_with_scores_and_sums(ask, desk, no_docker, monkeypatch):
+    monkeypatch.setattr(cli, "Ollama", lambda: ScriptedModel(*GOOD_RUN))
+    desk.start("bill-1")
+    desk.worker.join(20)
+    story = json.loads(ask("POST", "/api/story", json.dumps({"bill": "bill-1"}))[1])
+    assert [c["name"] for s in story["steps"] for c in s["calls"]] == [
+        "save_lines",
+        "choose_prices",
+        "calculate",
+        "finish",
+    ]
+    first = story["matches"][0]["options"][0]
+    assert (first["score"], first["chosen"]) == (1.0, True)
+    assert [x["charged"] for x in story["judged"]] == ["960", "7000"]
+
+
+def test_a_story_about_an_unknown_bill_is_refused(ask):
+    assert ask("POST", "/api/story", json.dumps({"bill": "../secret"}))[0].status == 400
+
+
+def test_the_public_page_tells_the_story_with_the_same_code():
+    root = Path(__file__).parent.parent
+    for name in ("thinking.js", "thinking.css"):
+        assert (root / "site" / name).read_bytes() == (root / "src/offgrid/desk" / name).read_bytes()
+
+
+def test_the_chosen_bill_says_so_at_once(desk):
+    go = threading.Event()
+
+    def slow(*_):
+        go.wait(5)
+        yield from ()
+
+    desk.check_folder = slow
+    desk.start("bill-1")
+    assert desk.state()["bills"][0]["state"] == "working"
+    go.set()
+    desk.worker.join(5)
+
+
+@pytest.mark.parametrize("printed", [b"A 1\nB 2\n", b"A 1\r\nB 2\r\n", b"A 1\rB 2\n"])
+def test_a_pdf_has_the_same_words_the_second_time(tmp_path, monkeypatch, printed):
+    monkeypatch.setattr(sandbox, "run", lambda *_: printed)
+    path = tmp_path / "a.pdf"
+    path.write_bytes(b"%PDF")
+    assert inbox.open_bill(path, None).text == inbox.open_bill(path, None).text == "A 1\nB 2\n"
+
+
+def test_a_text_file_in_another_alphabet_does_not_stop_the_page(ask, desk):
+    ask("POST", "/api/add", "Bill \u00e9".encode("utf-16"), X_File_Name="odd.txt")
+    answer, body = ask("GET", "/api/state")
+    assert answer.status == 200
+    assert "bill-1" in [b["id"] for b in json.loads(body)["bills"]]
 ```
 
 </details>

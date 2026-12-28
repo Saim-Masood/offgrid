@@ -5,8 +5,9 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
-from . import approval, checks, config, inbox, journal, prices
+from . import approval, checks, config, inbox, journal, prices, trace
 from .case import money
 from .model import ModelError
 
@@ -16,6 +17,8 @@ FILES = {
     "/": ("index.html", "text/html"),
     "/desk.css": ("desk.css", "text/css"),
     "/desk.js": ("desk.js", "text/javascript"),
+    "/thinking.js": ("thinking.js", "text/javascript"),
+    "/thinking.css": ("thinking.css", "text/css"),
     "/counter.js": ("counter.js", "text/javascript"),
     "/three.module.js": ("three.module.js", "text/javascript"),
     "/three.core.js": ("three.core.js", "text/javascript"),
@@ -26,7 +29,42 @@ POLICY = (
     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 MOST_BYTES = 10_000
+MOST_FILE_BYTES = 25_000_000  # a phone photo of 108 megapixels has about 16 million
 NOT_OURS = "Open the page from the window where you started Offgrid."
+
+
+def explain(case, by_id):
+    """Why each line was matched and judged as it was. Only facts that are in the case."""
+    matches, judged = [], []
+    why = {f.line: f.why for f in reversed(checks.findings(case, by_id))} if case.done else {}
+    for n, line in enumerate(case.lines, 1):
+        options = case.offered[n - 1] if case.offered else []
+        scores = case.scores[n - 1] if case.scores else [None] * len(options)
+        chosen = case.chosen[n - 1] if case.chosen else ""
+        matches.append(
+            {
+                "name": line.name,
+                "options": [
+                    {"name": by_id[id].name, "score": score, "chosen": id == chosen}
+                    for id, score in zip(options, scores, strict=True)
+                ],
+                "none": bool(case.chosen) and chosen is None,
+            }
+        )
+        if case.done:
+            price = by_id.get(chosen)
+            judged.append(
+                {
+                    "name": line.name,
+                    "quantity": str(line.quantity),
+                    "agreed": str(price.price) if price else None,
+                    "terms": price.terms if price else "",
+                    "fair": str(case.worked.get(n, line.quantity * price.price)) if price else None,
+                    "charged": str(line.line_total),
+                    "why": why.get(n, ""),
+                }
+            )
+    return {"matches": matches, "judged": judged, "whole": why.get(0, "")}
 
 
 def over(finding):
@@ -40,33 +78,36 @@ class Desk:
         self.folder, self.price_file = folder, price_file
         self.check_folder, self.recall = check_folder, recall
         self.agreed = prices.load(price_file)
-        self.worker, self.stopped, self.ended, self.lock = None, "", False, threading.Lock()
+        self.worker, self.only, self.stopped, self.tried, self.lock = None, None, "", set(), threading.Lock()
 
-    def start(self):
-        """Start checking, unless it is running already. Two checks would not fit in memory."""
+    def start(self, only=None):
+        """Check one bill or all, unless a check is running already. Two would not fit in memory."""
         with self.lock:
             if not self.running():
-                self.stopped, self.ended = "", False
-                self.worker = threading.Thread(target=self.work, daemon=True)
+                self.only, self.stopped = only, ""
+                self.worker = threading.Thread(target=self.work, args=(only,), daemon=True)
                 self.worker.start()
 
     def running(self):
         return bool(self.worker and self.worker.is_alive())
 
-    def work(self):
+    def work(self, only):
         try:
-            for _ in self.check_folder(self.folder, self.price_file, journal.connect()):
+            for _ in self.check_folder(self.folder, self.price_file, journal.connect(), only):
                 pass  # the page reads each result from the journal
-            self.ended = True
+            self.tried |= {path.stem for path in inbox.files(self.folder) if only in (None, path.stem)}
         except (ModelError, SystemExit) as error:  # a thread hides SystemExit, and the page must say why
             self.stopped = f"The check stopped, but every finished step is saved. Fix this, then check again: {error}"
 
     def bill(self, path, db, by_id):
         """One bill as the page needs it. Uses the journal only, so it never waits for the model."""
         shown = {"id": path.stem, "file": path.name, "state": "new", "text": "", "lines": [], "photo": False}
+        if self.running() and self.only == path.stem:
+            shown["state"] = "working"  # also before the first step is in the journal
+        elif path.stem in self.tried and not inbox.is_read(path):
+            shown["state"] = "broken"  # the sandbox could not open it. A skipped bill must be seen
         if not inbox.is_read(path):
-            # The check went past it, so the sandbox could not open it. A skipped bill must be seen.
-            return shown | {"state": "broken" if self.ended else "new"}
+            return shown
         bill = inbox.open_bill(path, None)
         case, _, messages, _ = self.recall(bill, self.agreed, db)
         shown |= {"text": bill.text, "photo": bill.from_photo, "steps": sum(m["role"] == "assistant" for m in messages)}
@@ -106,12 +147,27 @@ class Desk:
             db.close()
         return {
             "folder": self.folder.name,
+            "products": len(self.agreed),
             "running": self.running(),
             "stopped": self.stopped,
             "bills": bills,
             "findings": found,
             "letter": letter,
         }
+
+    def story(self, body):
+        """How one bill was checked: every step, how close each product was, and the sums of the code."""
+        db, by_id = journal.connect(), {p.id: p for p in self.agreed}
+        try:
+            path = next(path for path in inbox.files(self.folder) if path.stem == body["bill"])
+            if not inbox.is_read(path):
+                return {"bill": path.stem, "steps": [], "matches": [], "judged": []}
+            case, log, _, _ = self.recall(inbox.open_bill(path, None), self.agreed, db)
+            return {"bill": path.stem, "steps": trace.steps(db, log.run), **explain(case, by_id)}
+        except StopIteration:
+            raise ValueError("there is no such bill") from None
+        finally:
+            db.close()
 
     def decide(self, body):
         db = journal.connect()
@@ -164,21 +220,39 @@ class Handler(BaseHTTPRequestHandler):
             self.words(HTTPStatus.NOT_FOUND, error="There is no such page.")
 
     def do_POST(self):
-        actions = {"/api/check": lambda body: self.desk.start(), "/api/decide": self.desk.decide}
+        actions = {
+            "/api/check": lambda body: self.desk.start(body.get("bill")),
+            "/api/decide": self.desk.decide,
+            "/api/story": self.desk.story,
+        }
         if not self.is_ours():
             return self.words(HTTPStatus.FORBIDDEN, error=NOT_OURS)
+        if self.path == "/api/add":
+            return self.add()
         if self.path not in actions:
             return self.words(HTTPStatus.NOT_FOUND, error="There is no such page.")
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 <= size <= MOST_BYTES:
                 raise ValueError("too long")
-            actions[self.path](json.loads(self.rfile.read(size) or b"{}"))
+            told = actions[self.path](json.loads(self.rfile.read(size) or b"{}"))
         except approval.ApprovalError as error:
             return self.words(HTTPStatus.CONFLICT, error=str(error))
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return self.words(HTTPStatus.BAD_REQUEST, error="The page sent something that cannot be read.")
-        return self.words(HTTPStatus.OK, **self.desk.state())
+        return self.words(HTTPStatus.OK, **(told or self.desk.state()))
+
+    def add(self):
+        """A new bill from the page. It is only saved here. Opening it is the sandbox's job."""
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= MOST_FILE_BYTES:
+                self.close_connection = True  # the rest of the file is not read
+                raise ValueError("This file is empty or larger than 25 MB.")
+            path = inbox.put(self.desk.folder, unquote(self.headers.get("X-File-Name", "")), self.rfile.read(size))
+        except ValueError as error:
+            return self.words(HTTPStatus.BAD_REQUEST, error=str(error))
+        return self.words(HTTPStatus.OK, added=path.stem, **self.desk.state())
 
 
 def serve(folder, price_file, check_folder, recall):

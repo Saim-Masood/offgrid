@@ -1,5 +1,7 @@
 import csv
 import hashlib
+import re
+from pathlib import PurePosixPath
 
 from . import config, sandbox
 from .case import Bill, money, plain
@@ -45,7 +47,8 @@ def read_text(path, model):
     4. Keep the text, then return it.
     """
     if path.suffix.lower() == ".txt":
-        return path.read_text(encoding="utf-8")
+        # Strange letters become �, which a person can see. One odd file must not stop all the others.
+        return path.read_text(encoding="utf-8", errors="replace")
     data = path.read_bytes()
     kept = kept_text(data)
     if kept.exists():
@@ -55,8 +58,9 @@ def read_text(path, model):
     else:
         text = model.read_photo(sandbox.run(CLEAN_PHOTO, data))
     kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text(text, encoding="utf-8")
-    return text
+    kept.write_text(text, encoding="utf-8", newline="\n")
+    # Not `text`: reading turns \r into \n. Other words give another run id, and a finished check would be lost.
+    return kept.read_text(encoding="utf-8")
 
 
 def read_received(path):
@@ -72,13 +76,39 @@ def open_bill(path, model):
     return Bill(path.stem, read_text(path, model), received, path.suffix.lower() in PHOTOS)
 
 
+KINDS = (".txt", ".pdf", *PHOTOS)
+
+
 def files(folder):
-    return [path for path in sorted(folder.iterdir()) if path.suffix.lower() in (".txt", ".pdf", *PHOTOS)]
+    return [path for path in sorted(folder.iterdir()) if path.suffix.lower() in KINDS]
 
 
-def load(folder, model):
+def put(folder, name, data):
+    """Save a file that came through the page, and return its new path. It is not opened here.
+
+    The name was chosen by a stranger: keep letters, digits, space, - and _ only. So no other folder, no
+    hidden file, and no second ending. A number is added instead of writing over a bill.
+    """
+    kind = PurePosixPath(name.replace("\\", "/")).suffix.lower()
+    if kind not in KINDS:
+        raise ValueError("Use a photo (.jpg, .png), a .pdf or a .txt file.")
+    stem = re.sub(r"[^\w \-]+", " ", PurePosixPath(name.replace("\\", "/")).stem).strip()[:60]
+    # Windows treats names such as CON and NUL as devices, whatever the ending.
+    stem = f"bill {stem}".strip() if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d|)", stem) else stem
+    taken, free, n = {path.stem.lower() for path in files(folder)}, stem, 2
+    while free.lower() in taken:
+        free, n = f"{stem} {n}", n + 1
+    path = folder / f"{free}{kind}"
+    with path.open("xb") as f:
+        f.write(data)
+    return path
+
+
+def load(folder, model, only=None):
     bills = []
     for path in files(folder):
+        if only not in (None, path.stem):
+            continue
         try:
             bills.append(open_bill(path, model))
         except sandbox.SandboxError:  # one broken file must not stop the check of all the others

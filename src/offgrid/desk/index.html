@@ -6,6 +6,8 @@
 <title>Offgrid</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="desk.css">
+<link rel="stylesheet" href="thinking.css">
+<script defer src="thinking.js"></script>
 <script type="module" src="desk.js"></script>
 </head>
 <body>
@@ -13,6 +15,8 @@
   <p class="name">Offgrid</p>
   <p id="folder"></p>
   <p id="progress" role="status"></p>
+  <button id="add" type="button">Add a bill</button>
+  <input id="file" type="file" accept=".jpg,.jpeg,.png,.pdf,.txt" hidden>
   <button id="check" type="button" hidden></button>
   <button id="open-letter" type="button">Letter</button>
 </header>
@@ -21,12 +25,19 @@
     <canvas id="scene" aria-hidden="true"></canvas>
     <ol id="paper" aria-label="Words on the bill" hidden></ol>
     <button id="as-text" type="button" aria-pressed="false">Show as text</button>
+    <p id="drop" hidden>Drop the photo or PDF here</p>
   </section>
   <nav aria-label="Bills"><ul id="bills"></ul></nav>
   <section id="ledger" aria-label="What to decide">
     <p id="error" role="alert" hidden></p>
+    <div id="views" role="group" aria-label="What to show" hidden>
+      <button id="see-result" type="button" aria-pressed="true">Result</button>
+      <button id="see-steps" type="button" aria-pressed="false">What it did</button>
+    </div>
+    <div id="result">
     <h1 id="title" tabindex="-1">Opening the bills</h1>
     <p id="why"></p>
+    <button id="check-one" type="button" hidden>Check this bill</button>
     <dl id="sums" hidden>
       <div><dt>Charged</dt><dd id="charged"></dd></div>
       <div><dt>Should be</dt><dd id="expected"></dd></div>
@@ -42,6 +53,13 @@
       <thead><tr><th scope="col">On the bill</th><th scope="col">Agreed product</th><th scope="col">Fair</th><th scope="col">Charged</th></tr></thead>
       <tbody></tbody>
     </table>
+    </div>
+    <div id="thinking" hidden>
+      <p id="now" role="status"></p>
+      <button id="play" type="button">Play the steps</button>
+      <ol id="steps" class="steps"></ol>
+      <p id="honest">These are the real steps, scores and answers from the journal. The AI's private thinking is switched off, because on this computer it costs minutes for each step.</p>
+    </div>
   </section>
 </main>
 <dialog id="letter" aria-labelledby="letter-title">

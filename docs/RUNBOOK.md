@@ -9,7 +9,9 @@ $env:OFFGRID_WORK="private/work"
 offgrid open private/bills --prices private/prices.csv
 ```
 
-The page opens in your browser. Press **Check**, then decide about each problem. Leave the PowerShell window open. The same without the page: `offgrid check` with the same words, then `offgrid review`.
+The page opens in your browser. **Add a bill** takes a photo or PDF. Press **Check**, then decide about each problem. Leave the PowerShell window open. The same without the page: `offgrid check` with the same words, then `offgrid review`.
+
+To try it first with sample bills: `offgrid open`, nothing else.
 
 1. Read the list of products. Is each item matched to the **right product**? Offgrid cannot notice a wrong match. You can.
 2. Red words, "Charged less than agreed", are a sign of a wrong product. The letter is `private/work/report.md`.
@@ -50,6 +52,7 @@ Merge only when `test`, `scan` and `install` are green.
 | `Docker is not ready` | Start Docker Desktop, wait a minute, run `offgrid doctor --fix`, then run again |
 | `NOT FINISHED, check it yourself` | Check that bill by hand. Running it again gives the same answer |
 | `CANNOT BE OPENED` | The file is broken, or not a real PDF or photo. Check that bill by hand and ask for a new copy |
+| You want to know why it said that | Press **What it did**. "Close call" means: check that product yourself |
 | A number looks wrong on a photo | Trust the paper. Take a new photo in better light |
 | `Refused: ... is not this computer` | Someone changed a setting. Bills would have left the laptop. Remove `OFFGRID_OLLAMA` |
 
