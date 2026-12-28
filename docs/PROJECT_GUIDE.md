@@ -1045,6 +1045,44 @@ photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
 - **Online:** `pages.yml` publishes the folder `site/` after a merge. There is no server of mine behind it: GitHub hands out the files, and everything else happens in the visitor's browser.
 - **Not tested:** a real receipt from a real shop. This is still the most useful thing you can do.
 
+### 13. "Which handwriting dataset did you train on?" (28 December)
+
+**None. I trained nothing in this project.** This is an important question, because three different things are easily mixed up:
+
+| Word | Intuition | In Offgrid |
+| --- | --- | --- |
+| **Training** | Going to school: millions of small corrections change the network | Done by the makers of the reader, before I downloaded it |
+| **Tuning the rules** | Writing the house rules after watching some mistakes | I did this by hand, in `site/bill.js`, looking at my own test receipts |
+| **Testing** | The exam: the answers are known, nothing is learned | My drawn receipts, some with MNIST digits |
+
+**Every set of data, and where it is:**
+
+| Data | Used for | Where it is |
+| --- | --- | --- |
+| **Tesseract's English reader**, a small finished network (3 MB). Its makers say: trained on about 400,000 lines of text in about 4,500 **fonts** | Reads the photos on the page | `site/readers/eng.traineddata.gz`. From the npm package `@tesseract.js-data/eng` 1.0.0, folder `4.0.0_best_int` |
+| **54 receipts in handwriting fonts** | 18 to find rules, 36 to test | Drawn by a script in a temporary folder on my laptop. **Not in the project** |
+| **96 receipts of eight kinds** | 48 to find rules, 48 to test | The same |
+| **MNIST**: single digits written by real people. I used the 10,000 in the npm package `mnist` 1.1.0, and of these at most 400 for each digit | **Only to draw test receipts** (12 of the 96). Never for training | The same |
+| **Handwritten sample** | For visitors to try | `site/samples/handwritten.jpg`. Drawn with a font, not by a hand |
+| **`qwen3.5:4b`** | Reads bills in the installed program | In Ollama on your computer. Trained by its makers. I did not change it, and never tested it on handwriting |
+
+**So why does it fail on real digits?** The reader went to school with printed letters. For it, a handwriting font is a strange print, but still a print: every 5 looks the same. A person's 5 looks different every time. That is why it read 62 of 79 lines in fonts, and 0 of 25 with real digits.
+
+**Why not train one now?**
+
+| Way | Good | The problem |
+| --- | --- | --- |
+| Ask the person (**today**) | Works for every handwriting, and never wrong in secret | The person types |
+| A small digit network, trained on MNIST | Can be trained on a laptop, and is small | MNIST digits are clean, single and alone. On a receipt they touch, and first somebody must cut the row into digits. That is the hard part |
+| Teach Tesseract more (*fine-tuning*: a finished network gets extra lessons) | Reads whole rows | Needs many real handwritten rows with the right answers. I have none |
+| A big handwriting model | Best chance on messy rows | A far larger download for each visitor |
+
+**What I would do first:** collect real receipts from local shops, with permission and without names, and write down the right answers. Without them, I could not even measure if training helped. **First the exam, then the school.**
+
+**Two honest limits:** the scripts that draw the test receipts are in a temporary folder, so today nobody else can repeat this measurement. And the receipts for finding rules and for testing took their digits from the same 400, so some digits may appear in both.
+
+**Say it in an interview:** "I did not train a model. I used a finished one, measured where it fails, and built the program so that its failures are visible and not dangerous."
+
 ### What comes next, and why in this order
 
 1. **The 8 practice bills.** Practice is for learning: we may look at mistakes and change something, **once** more.

@@ -498,7 +498,7 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 **What:** eight kinds of difficult photos, each with known answers. The page now turns a sideways photo upright, shows unreadable rows as close-ups with empty boxes, and says so when it found no total.
 
-**Why:** fonts are too tidy. So I drew receipts with **digits written by real people** (MNIST, a public collection of 70,000 handwritten digits). MNIST stays on my computer, it is not in the project.
+**Why:** fonts are too tidy. So I drew receipts with **digits written by real people** (MNIST, a public collection of 70,000 handwritten digits). MNIST stays on my computer, it is not in the project. It was used only to test: nothing was trained (see `PROJECT_GUIDE.md`, part 10, number 13).
 
 | What I found | What I did |
 | --- | --- |
