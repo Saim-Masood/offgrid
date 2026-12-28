@@ -223,6 +223,14 @@ These names and shapes are fixed, because the tests depend on them.
 - **What I give up:** 9 MB more in the project, and two packages to keep up to date. The page finds fewer kinds of mistakes than the program, and says so.
 - **What would change my mind:** visitors who get many misread numbers.
 
+### 9. A small digit network, trained here
+
+- **Chose:** a small network of my own for handwritten digits, as a third witness beside the two readings of Tesseract. Trained on the 60,000 training digits of MNIST. It runs in the visitor's browser.
+- **Rejected:** a big handwriting model (a far larger download), and letting the network decide alone.
+- **Why:** Tesseract learned from fonts, and read 0 of 25 rows with digits by real people.
+- **What stays the same:** the network only proposes. The sums and the grand total decide, and a person is asked when they do not agree.
+- **What would change my mind:** if it accuses a shop wrongly, or hides a mistake, on unseen receipts. Then it goes.
+
 ## What can fail
 
 | What fails | How you notice | What happens next |

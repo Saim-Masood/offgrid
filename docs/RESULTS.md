@@ -76,6 +76,42 @@ After this measurement I fixed one bug (a heading with the word TOTAL). The numb
 - After the measurement I limited the guessing (a hang), cleaned names, and stopped address and date rows from being items. The table was counted again from the same readings: rows read right, false accusations and silent mistakes did not change.
 - The photos are made by a program. **No real receipt from a shop is measured yet.**
 
+## With the trained digit network (28 December 2026)
+
+**The network alone:** 99.03% of the 10,000 MNIST test digits, which were not used for training. The copy in JavaScript gives the same number.
+
+**The whole page:** 48 new photos, not used while building. Rules frozen before, measured once. Both columns are the same photos.
+
+| Kind | Rows | Right without the network | Right with it |
+| --- | --- | --- | --- |
+| **Digits written by real people** | 24 | 2 | **18** |
+| Messy handwriting (font) | 24 | 9 | **16** |
+| "Doctor" handwriting (font) | 22 | 3 | 8 |
+| Neat handwriting (font) | 25 | 23 | 25 |
+| Dark, blurred photo | 27 | 24 | 25 |
+| Photo on its side | 20 | 20 | 20 |
+| Faded print | 22 | 19 | **18** |
+| **Together** | **164** | **100** | **130** |
+
+False accusations: 0 of 48 photos. Something wrong and the page silent: 0 of 48.
+
+- **99% for one digit is not 99% for a receipt.** One row has about 7 digits, and they must first be found and cut apart.
+- **The digits are real, the receipts are not.** They stand side by side, seldom touch, and the names are a font. Expect worse on real paper.
+- Joined "doctor" writing is still mostly not read: 8 of 22.
+- If Tesseract misses a whole row, the network never sees it. The total then does not fit, and the page asks, but maybe at another row.
+- Six photos of a kind are few. One row more or less, as in faded print, can be chance.
+- Of the six pictures without a receipt, some still get questions (4 in all).
+
+**Do it again:**
+
+```text
+uv run --with torch --with numpy --with pillow python -m evals.train_digits <MNIST folder>
+uv run python -m evals.draw_receipts <MNIST folder> <new folder> 500 6
+node evals/page.mjs <new folder>
+```
+
+MNIST is four files, for example from `github.com/fgnt/mnist`. They are not in this project. The scripts use Windows fonts and Microsoft Edge.
+
 ## The code without the AI
 
 A script that reads perfectly, on fresh sets (seeds 11 to 13), 27 Dec 2026.
