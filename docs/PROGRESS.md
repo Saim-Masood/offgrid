@@ -35,6 +35,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
 - The sandbox has `pypdf` 6.21.4, but the tests and the scan use 7.4.2. They should be the same
 - `print(10**40)` crashes `calculate`, again at every start (found on the branch `explain-the-code`)
+- `misread` checks that a number is somewhere on the bill, not on the right line. Reading 12 for 11 on `bill-001` hides its mistake
 - Nine extra tests are in `WALKTHROUGH.md`. You must copy them into `tests/`
 
 ## What I still find hard
