@@ -321,7 +321,7 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 - **The change must be up to date with the branch**, because two changes can each pass alone and fail together.
 - **No approval by a second person is required.** The project has one person, so nobody could ever approve.
 
-**The price:** a direct `git push` of new work to `build-offgrid` is refused too. New work goes to its own branch, then a pull request. **Not tried yet:** I read the settings back from GitHub, but have not watched it refuse a merge. **What it does not stop:** the owner can still switch the rule off in the settings, and a change that also edits the tests can make them green. Read changes to `tests/` and `.github/` with extra care.
+**The price:** a direct `git push` of new work to `build-offgrid` is refused too. New work goes to its own branch, then a pull request. **Tried on 28 December:** while the jobs of pull request 2 were running, GitHub said `BLOCKED`. When all three were green, it said `CLEAN`, and I merged it. **What it does not stop:** the owner can still switch the rule off in the settings, and a change that also edits the tests can make them green. Read changes to `tests/` and `.github/` with extra care.
 
 **What the scan found:** Pillow 13.0.0 has a known hole, CVE-2026-137940, with no fixed version yet. It needs a feature (`ImageMath`) that we never use, and photos are only opened in the sandbox. So the pipeline ignores that one id, with the reason beside it. An ignored warning without a reason is how real holes get missed.
 
