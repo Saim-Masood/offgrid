@@ -24,6 +24,7 @@
       <p>No bill at hand? Try one of these. Each has a mistake in it.</p>
       <div class="buttons">
         <button type="button" data-sample="samples/receipt.jpg">Photo of a receipt</button>
+        <button type="button" data-sample="samples/handwritten.jpg">Handwritten receipt</button>
         <button type="button" data-sample="samples/bill.pdf">PDF bill</button>
         <button type="button" id="sample-text">Text bill</button>
       </div>
@@ -32,7 +33,7 @@
       <p>Drop a receipt here</p>
       <button id="choose" type="button" class="main">Choose a photo or PDF</button>
       <input id="file" type="file" accept="image/*,.pdf,.txt" hidden>
-      <p class="small">Printed bills work best. Handwriting is often misread.</p>
+      <p class="small">Printed or handwritten. If a number is hard to read, the page asks you.</p>
     </div>
   </div>
 
@@ -109,7 +110,7 @@
       <tr><th scope="row">Your bill is sent to</th><td>nobody</td><td>nobody</td></tr>
       <tr><th scope="row">Paid AI tokens</th><td>0</td><td>0</td></tr>
       <tr><th scope="row">Internet during a check</th><td>none, once the reader has loaded</td><td>none</td></tr>
-      <tr><th scope="row">Who reads</th><td>a small letter reader, no language model</td><td>a small AI on the laptop</td></tr>
+      <tr><th scope="row">Who reads</th><td>a small letter reader, no language model. You help with hard handwriting</td><td>a small AI on the laptop</td></tr>
       <tr><th scope="row">Time for a bill</th><td>seconds</td><td>5 to 6 minutes</td></tr>
       <tr><th scope="row">Finds</th><td>wrong sums, wrong totals, a line printed twice</td><td>also wrong prices behind untidy names, forgotten discounts, goods that never came, a bill sent twice</td></tr>
     </tbody>

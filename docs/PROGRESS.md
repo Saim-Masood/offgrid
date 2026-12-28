@@ -2,7 +2,7 @@
 
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
-**Now:** stages 0 to 14 are on GitHub (pull request 2), where all 97 tests pass with real Docker. Newer, only on this laptop: adding bills, watching the steps, and a public page where visitors check their own bill
+**Now:** stages 0 to 14 are on GitHub (pull request 2), where all 97 tests pass with real Docker. Newer, only on this laptop: adding bills, watching the steps, and a public page where visitors check their own bill, also handwritten
 **Next action:** plug in, open Docker and Ollama, close the browser, then double-click `work/practice.cmd`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
@@ -37,6 +37,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
 - About 5.5 minutes a bill, the target is 5
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
+- Handwriting is measured with fonts only. Real receipts from a shop are needed, on the page and with the real AI
 - Three extra test files are in `WALKTHROUGH.md`. You must copy them into `tests/`
 - The sandbox on this laptop is still the old one. Run `offgrid doctor --fix` with Docker open
 

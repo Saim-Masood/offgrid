@@ -50,7 +50,11 @@ th, td { padding: .45rem .7rem .45rem 0; border-bottom: 1px solid var(--rule); v
 #lines td + td input { text-align: right; font-variant-numeric: tabular-nums; }
 #lines th:first-child { width: 38%; }
 #lines .wrong input { border-color: var(--pencil); background: #fdeef1; }
-#lines .unsure input { border-style: dashed; }
+#lines .unsure input { border: 2px dashed var(--stamp); background: #f4effa; }
+#lines .why.doubt td { color: var(--text); }
+#lines .doubt canvas { display: block; width: 100%; margin: .3rem 0 .5rem; border: 2px solid var(--stamp); }
+#lines .doubt button { display: block; margin-top: .5rem; padding: .35rem .8rem; background: var(--stamp); border-color: var(--stamp); color: #fff; }
+#picture .doubtful { border: 3px dashed var(--stamp); }
 #lines .why td { border-top: 0; padding: 0 0 .5rem; color: var(--pencil); }
 #lines tr:has(+ .why) td { border-bottom: 0; }
 #more { margin-top: .8rem; padding: .3rem .8rem; }

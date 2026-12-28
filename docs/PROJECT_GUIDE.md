@@ -448,10 +448,10 @@ So you approve exact words, and nobody can change them behind you.
 | --- | --- | --- |
 | `index.html` | The text, the drawings, and the rule "connect to no other website" | The drawings are **SVG**: shapes written as text, sharp at every size |
 | `page.css` | Colours, sizes, the phone layout | On a phone, the item's name gets its own row |
-| `page.js` | Takes a file, picks the right reader, fills the table, draws the red ring | `open` reads, `fill` makes the table, `judge` shows the result again after every correction |
-| `bill.js` | Finds the lines and checks the sums. Knows nothing about the page, so it can be tested alone | `read`: of three numbers, which two multiplied come nearest to the third? `judge`: sums, total, same line twice |
+| `page.js` | Takes a file, picks the right reader, fills the table, draws the red ring | `open` reads, `fill` makes the table, `judge` shows the result again after every correction, `ask` shows a close-up of a doubtful row |
+| `bill.js` | Finds the lines and checks the sums. Knows nothing about the page, so it can be tested alone | `read`: of three numbers, which two multiplied come nearest to the third? `judge`: sums, total, same line twice. For photos, `readTwice` compares two readings and lets the sums choose |
 | `readers/` | Tesseract.js (photos) and pdf.js (PDFs), with their licences. Not ours, not changed | Loaded only when somebody adds a file. After that they work without internet |
-| `samples/` | A photo and a PDF to try, each with one mistake | Invented names |
+| `samples/` | A printed receipt, a handwritten one and a PDF to try, each with one mistake | Invented names |
 | `runs.js` | Two real checks by the installed program, recorded on 27 December | Played by `thinking.js` |
 | `thinking.js`, `thinking.css` | Copies from `src/offgrid/desk/` | A test compares them with the originals |
 
@@ -823,7 +823,7 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
-| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Handwriting and bad photos, if people agree to send them | Tested offline and against leaks. No real receipt yet |
+| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured with handwriting fonts. No real receipt yet |
 | **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
@@ -1010,6 +1010,28 @@ The percent is how near the two *meanings* are, not how sure the AI is. Even sug
 - **A test that lied:** "endless printing is stopped early" was green, and it took 45 seconds. The test checked *that* it stops, not *when*. If a name promises "early", the test must hold a clock.
 - **Not tested:** a real receipt from a real shop. My photo sample is drawn by a program.
 - **Lesson:** "nothing found" and "nothing checked" look the same, unless you say which one it is.
+
+### 11. Handwriting: know when you are not sure (28 December)
+
+- **Situation:** local shops write receipts by hand. The page read 41 of 69 lines right, and wrongly accused the shop on 7 of 18 receipts.
+- **Intuition:** a judge with two witnesses. If they disagree, the judge looks for **evidence**. If there is none, the judge does not guess, but asks. A receipt carries its own evidence: quantity x price must be the total.
+- **What I did:**
+
+```text
+photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
+      └─> reading 2 (no shadows)     "2 x 290 = 5p0"  ┘──> 2 x 290 = 580 fits. Proved.
+
+                                     "10 x 150 = 1550" ──> does not fit. Whose mistake is it?
+                                                            Close-up of the row: "Is this what it says?"
+                                                            Yes ──> the shop's mistake. No ──> you correct it.
+```
+
+- **What happened:** on receipts I had never seen: 62 of 79 lines right, and no false accusation. The old page accused 8 of 18.
+- **The best trap:** the shop's mistake was misread as the *correct* number. So the evidence itself lied. The answer was a second, independent check: the grand total.
+- **How I measured honestly:** one half to learn from, one half unseen. The unseen half found a mistake. I repaired it, and then **that half was used up**, so I made a new one. An exam you have seen is practice.
+- **What the numbers did not show:** the printed sample stopped working, and all my handwritten tests were green. Always try yesterday's things again.
+- **Not tested:** real handwriting. Fonts are tidier than people. **Photograph three real receipts from a local shop and try them:** that is worth more than 100 of mine.
+- **Lesson:** it is fine not to know. It is not fine to hide it.
 
 ### What comes next, and why in this order
 

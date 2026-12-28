@@ -438,13 +438,13 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 - "Zaiqa **Tel** 1L" disappeared. *Tel* is oil, and my code took it for a telephone number.
 - The reader saw `3` as `B`. The line was not checked, but the page said "No mistake in the sums". **That is the worst kind of error.** Now it says how many lines could be checked, and never guesses.
-- Misread handwriting gave a loud false accusation. For photos it now says "It looks like", and "if every number was read correctly".
+- Misread handwriting gave a loud false accusation. For photos it now asks first. See part 4.
 - Some web servers call `.mjs` files plain text, and then the PDF reader does not start. The files are now named `.js`.
 - I first wrote "no AI" about the photo reader. Not true: it has a small neural network inside. "No AI tokens" and "no language model" are true.
 
 **Measured:** all lines of the 10 practice bills were read correctly from text, except that "30 x 48" does not say which number is the quantity (`bill-007`). That does not change the sum. **I looked at these bills while building**, so this is practice, not proof. One printed photo that I made myself was read without a wrong number.
 
-**What is left:** a real photo of a real receipt is not tested. Handwriting is often misread. Only the first 5 pages of a PDF are read. Our scan does not check `site/readers/`: I checked both packages once by hand (`npm audit`, 0 known problems, 28 December).
+**What is left:** a real photo of a real receipt is not tested. Only the first 5 pages of a PDF are read. Our scan does not check `site/readers/`: I checked both packages once by hand (`npm audit`, 0 known problems, 28 December).
 
 **Two old weaknesses, found on the way:**
 
@@ -452,6 +452,43 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 - When the page's server refused something large, Windows sometimes cut the line before the answer arrived. Now the rest is thrown away first.
 
 **Say it in an interview:** "The safest upload is the one that never happens."
+
+---
+
+## Stage 14, part 4. Handwritten receipts
+
+**Files:** `site/bill.js` (`guesses`, `prove`, `readTwice`), `site/page.js` (`evenLight`, `ask`), one more sample
+
+**What:** the public page now works with handwriting. It reads the photo twice, lets the sums choose, and asks you about what is left, with a close-up of that row.
+
+**Why:** local shops write by hand. Before, the page wrongly accused the shop on 8 of 18 such receipts. A tool that accuses honest people is worse than no tool.
+
+**How I approached it:** I measured first. Removing shadows did not simply help: totals got better, lines got worse. But the two readings made *different* mistakes, and that is useful.
+
+| Idea | Why it works |
+| --- | --- |
+| Read twice, with and without shadows | Two witnesses who make different mistakes |
+| The sum chooses: `2 x 240` or `2 x 290` = 580? | Quantity, price and total must fit together |
+| The grand total checks the lines | A misreading can fit its own line by chance, but then the total is off by exactly that much |
+| Never accuse on a doubtful number. Ask | Only a person can see if the shop or the reader is wrong |
+
+| Alternative | Why not |
+| --- | --- |
+| A handwriting AI in the browser | A far larger download for every visitor. Worth measuring if real receipts read badly |
+| Correct the number silently | It would hide the shop's real mistakes. `10 x 150 = 1550` would become 1500 |
+
+**Results are in `RESULTS.md`.** In short, on unseen receipts: 62 of 79 lines right (before 41), false accusations on 0 of 18 (before 8).
+
+**What broke:**
+
+- The shop's mistake 1290 was misread as 1240, the *right* sum. So the sum "proved" a misreading. Now the grand total must agree as well.
+- `1 x 420 = 420` proves little, because the same digit is misread twice. Guessed digits prove little too.
+- "Tel 1L" at the start of a row was a telephone again.
+- **All 18 receipts were fine, and the old printed sample was broken.** Its heading says TOTAL, and I took that for the end. My test receipts had no heading. Only trying the old samples again showed it.
+
+**What is left:** the test receipts use six handwriting **fonts**. A font writes every 5 the same way, a shopkeeper does not. **Expect worse on real paper.** No real handwritten receipt is tested, and no Urdu writing or Urdu digits. The installed program reads handwriting with its AI, and that is not tested either: too little memory.
+
+**Say it in an interview:** "I did not make the reader perfect. I made it know when it is not sure."
 
 ---
 
@@ -925,13 +962,19 @@ const { readFileSync } = require("node:fs");
 const bill = Bill.read(readFileSync(0, "utf8").split("\\n"));
 console.log(JSON.stringify({ ...bill, ...Bill.judge(bill) }));
 """
+TWICE = """
+const { readFileSync } = require("node:fs");
+(0, eval)(readFileSync(process.argv[1], "utf8"));
+const bill = Bill.readTwice(JSON.parse(readFileSync(0, "utf8")).map(([first, second]) => ({ first, second })));
+console.log(JSON.stringify({ ...bill, ...Bill.judge(bill) }));
+"""
 
 
-def check(text):
+def check(text, code=CHECK):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    done = subprocess.run([node, "-e", CHECK, SITE / "bill.js"], input=text.encode(), capture_output=True, check=True)
+    done = subprocess.run([node, "-e", code, SITE / "bill.js"], input=text.encode(), capture_output=True, check=True)
     return json.loads(done.stdout)
 
 
@@ -985,6 +1028,56 @@ def test_the_browser_lets_nothing_out():
     assert "innerHTML" not in "".join(
         (SITE / name).read_text(encoding="utf-8") for name in ("page.js", "bill.js", "thinking.js")
     )
+
+
+def handwritten(*rows):
+    """Each row as two readings of the same photo: as it is, and without shadows."""
+    return check(json.dumps(rows), TWICE)
+
+
+def numbers(bill):
+    return [(x["quantity"], x["price"], x["total"], x["sure"]) for x in bill["lines"]]
+
+
+def test_the_sum_chooses_between_two_readings():
+    bill = handwritten(("Daal 2 x 240 = 580", "Daal 2 x 290 = 5p0"), ("Total 580", "Total 580"))
+    assert numbers(bill) == [(2, 290, 580, True)]
+    assert bill["found"] == []
+
+
+def test_a_doubtful_number_is_a_question_and_never_an_accusation():
+    bill = handwritten(("Milk 10 x 280 = 3000", "Milk 10 x 280 = 3000"), ("Total 3000", "Total 3000"))
+    assert numbers(bill) == [(10, 280, 3000, False)]
+    assert [(x["ask"], x["doubt"], x["over"]) for x in bill["found"]] == [(True, True, 0)]
+
+
+def test_a_misreading_that_fits_by_chance_is_caught_by_the_total():
+    """The shop wrote 1290 for 2 x 620. It was misread as 1240, which is the right sum."""
+    rows = [("Soap 4 80 320", "Soap 4 80 320"), ("Atta 2 620 12q0", "Atta 2 620 1240"), ("Total 1610", "Total 1610")]
+    assert [x["sure"] for x in handwritten(*rows)["lines"]] == [True, False]
+
+
+def test_one_times_a_price_proves_little():
+    rows = [("Soap 4 80 320", "Soap 4 80 320"), ("", "Surf 1 420 420"), ("Total 800", "Total 800")]
+    assert [x["sure"] for x in handwritten(*rows)["lines"]] == [True, False]
+
+
+def test_a_row_that_was_not_read_is_not_kept_quiet():
+    bill = handwritten(("Soap 4 80 320", "Soap 4 80 320"), ("~ ~", ""), ("Total 800", "Total 800"))
+    assert "missing" in bill["found"][0]["why"]
+
+
+def test_oil_at_the_start_of_a_row_is_not_a_telephone():
+    assert [x["name"] for x in check("Tel 1L 2 520 1,040\nTel 555 0192")["lines"]] == ["Tel 1L"]
+
+
+def test_a_heading_with_the_word_total_does_not_end_the_bill():
+    rows = [
+        ("ITEM QTY PRICE TOTAL", "ITEM QTY PRICE TOTAL"),
+        ("Soap 4 80 320", "Soap 4 80 320"),
+        ("TOTAL 320", "TOTAL 320"),
+    ]
+    assert numbers(handwritten(*rows)) == [(4, 80, 320, True)]
 ```
 
 </details>

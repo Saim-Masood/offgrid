@@ -39,6 +39,22 @@ The real model, writing the sum for one line. "Right" means the right total.
 | Patterns with letters | 6 | 5 | One forgot `print` |
 | The same, and a clearer error for a missing `print` | 2 | 2 | Only the kind that had failed |
 
+## Handwritten receipts on the public page (28 December 2026)
+
+Receipts drawn with six handwriting fonts, on ruled or plain paper, with shadows, slightly turned. **Not real handwriting, so real results will be worse.** "Old" is the page from the same day, before this change.
+
+| Set | Lines read right, old | New | Receipts with a false accusation, old | New | Wrong line not questioned |
+| --- | --- | --- | --- | --- | --- |
+| 18 used while building | 41 of 69 | 55 of 69 | 7 | 0 | 0 |
+| 18 unseen, first try | 41 of 72 | 55 of 72 | 9 | 0 | **1**, then I changed a rule |
+| 18 new unseen, after that change | 41 of 79 | **62 of 79** | 8 | **0** | **0** |
+
+Of the 7 planted mistakes in the last set, 5 were pointed out. The other 2 stood in receipts where a row was not recognised. The page asked about those receipts too, but at another place. In all three sets, 35 receipts had something wrong or misread, and the page was silent about none.
+
+The price: it asks. In the last set it asked about 26 of 76 lines.
+
+After this measurement I fixed one bug (a heading with the word TOTAL). The numbers above were counted again from the same readings and did not change.
+
 ## The code without the AI
 
 A script that reads perfectly, on fresh sets (seeds 11 to 13), 27 Dec 2026.

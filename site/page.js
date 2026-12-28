@@ -18,7 +18,34 @@ async function loadPhotoReader() {
   return Tesseract.createWorker("eng", 1, { workerPath: address("readers/worker.min.js"), corePath: address("readers/tesseract-core-simd-lstm.wasm.js"), langPath: address("readers"), cacheMethod: "none" });
 }
 
+/** Removes shadows and faint ruled lines: every point is compared with the paper around it. */
+function evenLight(canvas) {
+  const { width, height } = canvas, small = canvasOf(width / 24, height / 24), paper = canvasOf(width, height), clean = canvasOf(width, height);
+  const shrink = small.getContext("2d"), stretch = paper.getContext("2d"), brush = clean.getContext("2d");
+  shrink.filter = "blur(2px)";
+  shrink.drawImage(canvas, 0, 0, small.width, small.height);
+  stretch.drawImage(small, 0, 0, width, height);
+  brush.drawImage(canvas, 0, 0);
+  const picture = brush.getImageData(0, 0, width, height), ink = picture.data, around = stretch.getImageData(0, 0, width, height).data;
+  const light = (points, i) => points[i] * 0.5 + points[i + 1] * 0.4 + points[i + 2] * 0.1;
+  for (let i = 0; i < ink.length; i += 4) ink[i] = ink[i + 1] = ink[i + 2] = ((light(ink, i) / (light(around, i) + 1) - 0.45) / 0.4) * 255;
+  brush.putImageData(picture, 0, 0);
+  return clean;
+}
+
+/** Reads a picture twice, as it is and with even light. The two make different mistakes, so they can check each other. */
 async function readCanvas(canvas) {
+  const rows = (await readOnce(canvas)).map((row) => ({ ...row, first: row.text, second: "" }));
+  const middle = ({ box }) => (box.top + box.bottom) / 2;
+  for (const row of await readOnce(evenLight(canvas))) {
+    const twin = rows.find((one) => !one.second && Math.abs(middle(one) - middle(row)) < (row.box.bottom - row.box.top) / 2);
+    if (twin) twin.second = row.text;
+    else rows.push({ ...row, first: "", second: row.text });
+  }
+  return rows.sort((a, b) => middle(a) - middle(b));
+}
+
+async function readOnce(canvas) {
   photoReader ??= loadPhotoReader();
   try {
     const { data } = await (await photoReader).recognize(canvas, {}, { blocks: true, text: false });
@@ -116,14 +143,14 @@ async function open(file) {
   $("total").value = "";
   $("advice").textContent = "";
   mine = null;
-  say("Reading it on your device. The first photo takes longest.");
+  say("Reading it on your device. A photo takes some seconds.");
   $("mine").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   try {
     if (file.size > MOST_BYTES) throw new Error("This file is larger than 25 MB.");
     const pdfFile = file.type === "application/pdf" || /\.pdf$/i.test(file.name), textFile = file.type.startsWith("text/");
     const got = textFile ? { rows: (await file.text()).split("\n").map((text) => ({ text, sure: null, box: null })), how: "text" } : pdfFile ? await readPdf(file) : await readPhoto(file);
     if (now !== turn) return; // another file was chosen meanwhile
-    const bill = Bill.read(got.rows.map((row) => row.text));
+    const bill = ["photo", "scan"].includes(got.how) ? Bill.readTwice(got.rows) : Bill.read(got.rows.map((row) => row.text));
     mine = { ...got, ...bill, name: file.name, seconds: (performance.now() - began) / 1000 };
     if (mine.canvas) $("picture").append(mine.canvas);
     else $("words").append(...mine.rows.map((row) => make("li", row.text || " ")));
@@ -151,7 +178,6 @@ const FIELDS = [["name", "Item"], ["quantity", "Quantity"], ["price", "Price"], 
 function fill() {
   $("lines").tBodies[0].replaceChildren(...mine.lines.map((line, n) => {
     const row = make("tr");
-    if (line.rows.some((at) => (mine.rows[at].sure ?? 100) < 75)) row.classList.add("unsure");
     row.append(...FIELDS.map(([field, label]) => {
       const cell = make("td"), input = make("input");
       input.value = line[field] ?? "";
@@ -159,6 +185,7 @@ function fill() {
       if (field !== "name") input.inputMode = "decimal";
       input.addEventListener("input", () => {
         line[field] = field === "name" ? input.value : Bill.number(input.value);
+        line.sure = true; // a person looked at it
         judge();
       });
       cell.append(input);
@@ -169,38 +196,64 @@ function fill() {
 }
 
 function judge() {
-  const { found, checked } = Bill.judge(mine), guessed = ["photo", "scan"].includes(mine.how), wrong = found.filter((one) => !one.ask), over = wrong.reduce((sum, one) => sum + one.over, 0), body = $("lines").tBodies[0];
+  const { found, checked } = Bill.judge(mine), doubts = found.filter((one) => one.doubt).length, wrong = found.filter((one) => !one.ask), over = wrong.reduce((sum, one) => sum + one.over, 0), body = $("lines").tBodies[0];
   for (const why of body.querySelectorAll(".why")) why.remove();
   const rows = [...body.rows];
-  for (const row of rows) row.classList.remove("wrong");
+  for (const row of rows) row.classList.remove("wrong", "unsure");
   for (const one of found) {
     const why = make("tr", "", "why"), cell = make("td", one.why);
     cell.colSpan = FIELDS.length;
+    if (one.doubt) ask(one, why, cell);
     why.append(cell);
     if (one.line === null) body.append(why);
     else {
-      rows[one.line].classList.add("wrong");
+      rows[one.line].classList.add(one.doubt ? "unsure" : "wrong");
       rows[one.line].after(why);
     }
   }
   if (!mine.lines.length) say("No lines were found on this bill.");
+  else if (doubts) say(doubts === 1 ? "Please look at 1 place." : `Please look at ${doubts} places.`);
   else if (wrong.length) {
-    const many = wrong.length === 1 ? "1 mistake" : `${wrong.length} mistakes`;
-    say(guessed ? `It looks like ${many}: ${Bill.show(over)} too much, if every number was read correctly.` : `${many} found. ${Bill.show(over)} too much.`, true);
+    say(`${wrong.length === 1 ? "1 mistake" : `${wrong.length} mistakes`} found. ${Bill.show(over)} too much.`, true);
   } else if (checked < mine.lines.length) say(`No mistake seen, but only ${checked} of ${mine.lines.length} lines could be checked.`);
   else say(found.length ? "The sums are right, but look at the marked lines." : "No mistake in the sums.");
-  $("advice").textContent = !mine.lines.length ? "Try a sharper photo from straight above, or add the lines yourself." : guessed ? "The reader can mistake one number for another. Compare the table with the paper first. Dashed boxes were hard to read." : "Compare the table with your bill. You know best what you bought.";
+  $("advice").textContent = !mine.lines.length ? "Try a sharper photo from straight above, or add the lines yourself." : doubts ? "A number there may be a mistake of the shop, or a mistake of the reader. Only you can see which. The page accuses nobody before you looked." : "Compare the table with your bill. You know best what you bought.";
   mark(found);
   tell(found);
 }
 
+/** A doubtful place: a close-up of the paper, and a button that says "yes, that is what it says". */
+function ask(one, row, cell) {
+  row.classList.add("doubt");
+  const box = mine.rows[one.line === null ? mine.totalRow : mine.lines[one.line].rows[0]]?.box;
+  if (box && mine.canvas) {
+    const { width, height } = mine.canvas, tall = (box.bottom - box.top) * height, top = Math.max(0, box.top * height - tall * 0.4), close = canvasOf(width, tall * 1.8);
+    close.getContext("2d").drawImage(mine.canvas, 0, -top);
+    close.setAttribute("role", "img");
+    close.setAttribute("aria-label", "Close-up of this row on your photo");
+    cell.prepend(close);
+  }
+  if (!one.known) return;
+  const yes = make("button", "Yes, that is what it says");
+  yes.type = "button";
+  yes.addEventListener("click", () => {
+    if (one.line === null) mine.totalSure = true;
+    else mine.lines[one.line].sure = true;
+    judge();
+    ($("lines").querySelector(".doubt button") ?? $("verdict")).focus();
+  });
+  cell.append(yes);
+}
+
 function mark(found) {
-  const places = found.flatMap((one) => (one.line === null ? [mine.totalRow] : mine.lines[one.line].rows)).filter((at) => at != null);
+  const at = (one) => (one.line === null ? [mine.totalRow] : mine.lines[one.line].rows);
+  const places = found.flatMap(at).filter((n) => n != null), doubtful = found.filter((one) => one.doubt).flatMap(at);
   [...$("words").children].forEach((row, at) => row.classList.toggle("ring", places.includes(at)));
   for (const old of $("picture").querySelectorAll("i")) old.remove();
-  for (const { box } of places.map((at) => mine.rows[at])) {
+  for (const place of places) {
+    const { box } = mine.rows[place];
     if (!box) continue;
-    const ring = make("i"), more = (box.bottom - box.top) * 0.45;
+    const ring = make("i", "", doubtful.includes(place) ? "doubtful" : ""), more = (box.bottom - box.top) * 0.45;
     Object.assign(ring.style, { left: `${box.left * 100 - 2}%`, width: `${(box.right - box.left) * 100 + 4}%`, top: `${(box.top - more) * 100}%`, height: `${(box.bottom - box.top + 2 * more) * 100}%` });
     $("picture").append(ring);
   }
@@ -209,21 +262,21 @@ function mark(found) {
 /** The same honest list as in the program: only what was really done, with its real numbers. */
 function tell(found) {
   const sure = mine.rows.map((row) => row.sure).filter((one) => one !== null), words = mine.rows.flatMap((row) => row.text.split(/\s+/)).filter(Boolean).length;
-  const table = make("pre", mine.rows.map((row) => (row.sure === null ? row.text : `${String(Math.round(row.sure)).padStart(3)}%  ${row.text}`)).join("\n"));
+  const table = make("pre", mine.rows.map((row) => (row.first === undefined || row.first === row.second ? row.text : `${row.first || "(nothing)"}\n   or: ${row.second || "(nothing)"}`)).join("\n"));
   const sums = make("pre", mine.lines.map((x) => (x.price === null || x.quantity === null || x.total === null ? `${x.name}: no single price printed, so only the total counts` : `${x.name}: ${Bill.show(x.quantity)} x ${Bill.show(x.price)} = ${Bill.show(x.quantity * x.price)}, charged ${Bill.show(x.total)}`)).join("\n"));
-  const reader = { photo: "It looked at the picture and compared shapes with letters.", scan: "This PDF holds only a picture, so it compared shapes with letters. First page only.", pdf: "The words are stored inside the PDF, so nothing had to be guessed.", text: "It is plain text already." }[mine.how];
+  const reader = { photo: "It compared the shapes with letters, twice: once as the photo is, once without shadows. Where the two disagree, you see both.", scan: "This PDF holds only a picture, so it compared the shapes with letters, twice. First page only.", pdf: "The words are stored inside the PDF, so nothing had to be guessed.", text: "It is plain text already." }[mine.how];
   const left = mine.left > 0 ? ` ${mine.left} more pages were not read.` : "";
-  const { sum, checked } = Bill.judge(mine);
+  const { sum, checked } = Bill.judge(mine), proved = mine.lines.filter((line) => line.sure).length;
   const parts = [
-    { who: "Reader", words: [`It read ${words} words`, `${reader}${left}${sure.length ? ` The percent is how sure it was, ${Math.round(sure.reduce((a, b) => a + b, 0) / sure.length)}% on average.` : ""}`, table], cost: `${mine.seconds.toFixed(1)} seconds on your device. Sent to others: nothing. AI tokens: 0.` },
+    { who: "Reader", words: [`It read ${words} words`, `${reader}${left}${sure.length ? ` It was ${Math.round(sure.reduce((a, b) => a + b, 0) / sure.length)}% sure on average.` : ""}`, table], cost: `${mine.seconds.toFixed(1)} seconds on your device. Sent to others: nothing. AI tokens: 0.` },
     { who: "Code", words: [`It found ${mine.lines.length} lines to check`, `For each row it asks: which two numbers, multiplied, come nearest to the third? Those are quantity, price and total. ${checked === mine.lines.length ? "" : `${mine.lines.length - checked} without all three, so their own sum cannot be checked.`}`] },
-    { who: "Code", words: ["It did every sum again", "", sums] },
+    { who: "Code", words: ["It did every sum again", mine.lines.some((line) => "sure" in line) ? `A receipt can prove its own numbers: is it 95 or 45? If 20 x 95 gives the printed total, it is 95. ${proved} of ${mine.lines.length} lines are proved like this, or by you.` : "", sums] },
     { who: "Code", words: ["It added up the bill, and looked for the same line twice", `The lines make ${Bill.show(sum)}. ${mine.total === null ? "No total was found." : `The bill says ${Bill.show(mine.total)}.`} ${found.length ? "" : "Nothing to report."}`] },
   ];
   $("did").replaceChildren(...parts.map(Thinking.item));
 }
 
-$("total").addEventListener("input", () => { if (mine) { mine.total = Bill.number($("total").value); judge(); } });
+$("total").addEventListener("input", () => { if (mine) { mine.totalSure = true; mine.total = Bill.number($("total").value); judge(); } });
 $("more").addEventListener("click", () => {
   mine ??= { rows: [], lines: [], total: null, totalRow: null, added: 0, taken: 0, how: "text", seconds: 0 };
   mine.lines.push({ name: "", quantity: null, price: null, total: null, rows: [] });

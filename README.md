@@ -37,7 +37,7 @@ This is a real result of the AI on a practice bill with an attack written on it.
 
 ![The steps of a check, with bars that show how near three products are to each name on the bill](docs/steps.png)
 
-The page in `site/` lets anybody try it before installing. It reads a photo or PDF inside the browser and checks the sums. The file is not uploaded, and no AI tokens are used.
+The page in `site/` lets anybody try it before installing. It reads a photo or PDF inside the browser, printed or handwritten, and checks the sums. If a number is hard to read, it shows that row and asks. The file is not uploaded, and no AI tokens are used.
 
 ## Results
 

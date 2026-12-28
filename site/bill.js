@@ -4,8 +4,8 @@
   const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
   const UNIT = /^\s?(?:kg|g|gm|gms|ml|l|ltr|litre|liter|cm|mm|m|oz|lb|lbs|%|pack|roll|ply|sheets)\b|^%/i;
   const LABELS = /\/\s?(?:kg|g|l|lb|pc|ea)\b|\b(?:qty|quantity|rate|price|amt|amount|pcs|pc|nos|each|ea|rs|pkr|inr|usd|eur|gbp|for|of|at|x)\b\.?|\/-|[|@=*:×$€£₹©]/gi;
-  // Only at the start of a row: "Tel 555 0192" is a phone, but "Zaiqa Tel 1L" is oil.
-  const NOT_A_LINE = /^\W*(?:bill|invoice|inv|receipt|date|time|tel|phone|ph|mobile|supplier|cashier|till|table|order|cash|change|card|visa|mastercard|paid|payment|tendered|balance|items?|thank|note|www|vat no|gst no|ntn|address)\b/i;
+  // Only at the start of a row. "Tel 555 0192" is a phone, but "Tel 1L 2 520" and "Zaiqa Tel 1L" are oil.
+  const NOT_A_LINE = /^\W*(?:bill|invoice|inv|receipt|date|time|(?:tel|phone|ph|mobile)\b[\s\d:.+()-]*$|supplier|cashier|till|table|order|cash|change|card|visa|mastercard|paid|payment|tendered|balance|items?|thank|note|www|vat no|gst no|ntn|address)\b/i;
   const TOTAL = /\b(?:total|amount due|balance due|to pay)\b/i;
   const SUBTOTAL = /\bsub\s*-?\s*total\b/i;
   const ADDED = /\b(?:tax|gst|vat|service|delivery|freight|tip)\b/i;
@@ -79,6 +79,85 @@
     return bill;
   }
 
+  // Handwriting. A reader takes some digits for other signs. These are guesses, so a sum must prove them.
+  const LOOKS_LIKE = { O: "0", o: "0", D: "0", Q: "0", p: "0", "¢": "60", "©": "62", G: "6", b: "6", l: "1", I: "1", i: "1", "|": "1", T: "71", F: "7", "#": "7", S: "5", s: "5", B: "83", Z: "2", z: "2", R: "2", E: "86", "&": "86", q: "9", g: "9", A: "4" };
+
+  /** Every number that this sign group can be, with how many signs had to be guessed. "1L" and "5kg" are none. */
+  function guesses(piece) {
+    const core = piece.replace(/^[xX×@=:~®«»-]+|[xX/.,:;~_-]+$/g, "").replaceAll(",", "");
+    if (!core || core.length > 7 || /^[\dlIS](?:kg|g|gm|ml|l|ltr)$/i.test(core) || !/\d/.test(core + (core.length === 1 ? "0" : ""))) return [];
+    let all = [{ text: "", cost: 0 }];
+    for (const [at, sign] of [...core].entries()) {
+      const before = all;
+      if (/[\d.]/.test(sign)) all = all.map((x) => ({ text: x.text + sign, cost: x.cost }));
+      else if (LOOKS_LIKE[sign]) all = all.flatMap((x) => [...LOOKS_LIKE[sign]].map((digit) => ({ text: x.text + digit, cost: x.cost + 1 })));
+      else return [];
+      if (at && at === core.length - 1 && !/\d/.test(sign)) all = [...all, ...before.map((x) => ({ text: x.text, cost: x.cost + 1 }))]; // "1550p" can be 1550 and a stroke
+    }
+    return all.filter((x) => /^\d+(?:\.\d+)?$/.test(x.text) && Number(x.text) > 0).map((x) => ({ value: Number(x.text), cost: x.cost }));
+  }
+
+  /** The numbers of one row, from two readings. Only what was read by at least one of them can come out. */
+  function prove(readings) {
+    let best = null, rival = false;
+    const places = readings.map((row) => row.replace(/([\d\w])\s*[=×]\s*/g, "$1 = ").split(/[\s=]+/).map(guesses).filter((x) => x.length));
+    // The two readings can only be mixed place by place if they saw equally many numbers.
+    const mixed = places.length === 2 && places[0].length === places[1].length ? [places[0].map((x, i) => [...x, ...places[1][i]])] : places;
+    for (const row of mixed) row.forEach((totals, k) => row.slice(0, k).forEach((prices, j) => row.slice(0, j).forEach((quantities) => {
+      for (const t of totals) for (const p of prices) for (const q of quantities) {
+        if (Math.abs(q.value * p.value - t.value) > 0.011) continue;
+        const one = { quantity: q.value, price: p.value, total: t.value, cost: q.cost + p.cost + t.cost };
+        const other = best && [best.quantity, best.price, best.total].join() !== [one.quantity, one.price, one.total].join();
+        if (!best || one.cost < best.cost) [best, rival] = [one, false];
+        else if (other && one.cost === best.cost) rival = true;
+      }
+    })));
+    return rival ? null : best;
+  }
+
+  /** No sum fits. Then take the last three numbers as they stand, quantity, price, total, for a person to look at. */
+  function inOrder(readings) {
+    const [most] = readings.map((row) => row.split(/[\s=]+/).map(guesses).filter((x) => x.length)).sort((a, b) => b.length - a.length);
+    if (most.length < 3) return {};
+    const [quantity, price, total] = most.slice(-3).map((all) => all.toSorted((a, b) => a.cost - b.cost)[0].value);
+    return { quantity, price, total };
+  }
+
+  /** A photo, read twice. rows: [{ first, second }]. A line is `sure` if its own sum proves the numbers. */
+  function readTwice(rows) {
+    const either = rows.map((row) => row.first || row.second), bill = read(either), other = read(rows.map((row) => row.second || row.first));
+    // "ITEM QTY PRICE TOTAL" is a heading, so the word alone is not enough: a number must follow it.
+    const isTotal = (text) => TOTAL.test(text) && !SUBTOTAL.test(text) && /\d/.test(text);
+    const totalAt = rows.findIndex((row) => isTotal(row.first) || isTotal(row.second)), lines = [];
+    rows.forEach((row, at) => {
+      if ((totalAt >= 0 && at >= totalAt) || NOT_A_LINE.test(either[at]) || ADDED.test(either[at])) return;
+      const plain = bill.lines.find((x) => x.rows.includes(at)), spare = other.lines.find((x) => x.rows.includes(at)), proof = prove([row.first, row.second].filter(Boolean));
+      const numbers = Math.max(...[row.first, row.second].map((x) => x.split(/[\s=]+/).filter((piece) => guesses(piece).length && /\d/.test(piece)).length));
+      const base = plain ?? spare ?? (numbers >= 2 && /\p{L}{3}/u.test(either[at]) ? { name: either[at].replace(/[\d@=×/|-]+/g, " ").replace(/\s+/g, " ").trim(), rows: [at], quantity: null, price: null, total: null } : null);
+      if (!base || (!proof && numbers < 2)) return;
+      if (proof) lines.push({ ...base, quantity: proof.quantity, price: proof.price, total: proof.total, sure: true, guessed: proof.cost > 0 });
+      else lines.push({ ...base, ...inOrder([row.first, row.second]), sure: false });
+      // Every total that this row could have. The grand total may prove one of them later.
+      lines.at(-1).others = [row.first, row.second].flatMap((x) => (x.split(/[\s=]+/).map(guesses).filter((all) => all.length).at(-1) ?? []).map((one) => one.value));
+    });
+    const sum = lines.reduce((all, line) => all + (line.total ?? 0), 0);
+    const totals = totalAt < 0 ? [] : [rows[totalAt].first, rows[totalAt].second].flatMap((x) => guesses(x.replace(/^.*?t[o0]ta[l1i]\s*/i, "").replaceAll(" ", "")).sort((a, b) => a.cost - b.cost).map((one) => one.value));
+    const total = totals.find((x) => same(x, sum)) ?? totals[0] ?? bill.total ?? other.total;
+    // A misread total can fit its own line by chance. Then the grand total is wrong by exactly the difference.
+    if (total !== null && !same(total, sum)) for (const line of lines) if (line.others.some((x) => same(x - line.total, total - sum))) line.sure = false;
+    // "1 x 420 = 420" proves little: the same digit is easily misread twice. Without the grand total, both readings must agree.
+    // And a digit that was guessed from a letter needs the grand total too.
+    if (total === null || !same(total, sum)) for (const line of lines) {
+      const row = rows[line.rows.at(-1)], alone = [row.first, row.second].map((x) => prove([x])?.total);
+      if (line.guessed || line.quantity === 1 && alone.some((x) => x !== line.total)) line.sure = false;
+    }
+    // One line in doubt: the grand total says what it must be. Offer that, if the reader saw it too. A person still decides.
+    const doubtful = lines.filter((line) => !line.sure), rest = lines.reduce((all, line) => all + (line.sure ? line.total : 0), 0);
+    if (doubtful.length === 1 && total !== null) doubtful[0].total = doubtful[0].others.find((x) => same(x, total - rest)) ?? doubtful[0].total;
+    for (const line of lines) line.name = line.name.replace(/\s+\S*\d{3}\S*$/, "");
+    return { ...bill, lines, total, totalRow: totalAt < 0 ? null : totalAt, totalSure: total !== null && same(total, lines.reduce((all, line) => all + (line.total ?? 0), 0)) };
+  }
+
   const same = (a, b) => Math.abs(a - b) < 0.011; // shops round to the nearest cent
   const show = (n) => n.toLocaleString("en", { maximumFractionDigits: 2 });
 
@@ -88,8 +167,14 @@
     let sum = 0;
     bill.lines.forEach((line, n) => {
       const { quantity, price, total, agreed } = line;
+      if (total !== null) sum += total;
+      if (line.sure === false) {
+        // Never accuse a shop because of a number that may be misread. Ask first.
+        const known = [quantity, price, total].every((x) => x !== null), fits = known && same(quantity * price, total);
+        const why = !known ? "Not every number could be read. Please fill in what is missing." : fits ? `This sum is right, but then the bill's total is not. Is ${show(total)} really written here?` : `Is this what it says? ${show(quantity)} x ${show(price)} is ${show(quantity * price)}, but it reads ${show(total)}.`;
+        return void found.push({ line: n, over: 0, ask: true, doubt: true, known, why });
+      }
       if (total === null) return void found.push({ line: n, over: 0, ask: true, why: "The total is missing." });
-      sum += total;
       if (quantity !== null && price !== null && !same(quantity * price, total))
         found.push({ line: n, over: Math.max(0, total - quantity * price), ask: total < quantity * price, why: `${show(quantity)} x ${show(price)} is ${show(quantity * price)}, not ${show(total)}.${total < quantity * price ? " You paid less. A discount?" : ""}` });
       if (quantity === null) found.push({ line: n, over: 0, ask: true, why: "The quantity is missing, so this line is not checked." });
@@ -102,11 +187,14 @@
     });
     // Some shops print tax that is already inside the prices, so both ways of adding are honest.
     const ways = [sum, sum + bill.added, sum - bill.taken, sum + bill.added - bill.taken];
-    if (bill.total !== null && bill.lines.length && !ways.some((way) => same(way, bill.total)))
-      found.push({ line: null, over: Math.max(0, bill.total - ways[3]), ask: bill.total < ways[3], why: `The lines add up to ${show(ways[3])}, the bill says ${show(bill.total)}.` });
-    const checked = bill.lines.filter((x) => x.quantity !== null && x.price !== null && x.total !== null).length;
+    const open = found.some((one) => one.doubt);
+    if (bill.total !== null && bill.lines.length && !open && !ways.some((way) => same(way, bill.total))) {
+      if (bill.totalSure === false) found.push({ line: null, over: 0, ask: true, doubt: true, known: true, why: `The lines add up to ${show(ways[3])}. Is the total really ${show(bill.total)}? If it is, look for a line that is missing here, and add it.` });
+      else       found.push({ line: null, over: Math.max(0, bill.total - ways[3]), ask: bill.total < ways[3], why: `The lines add up to ${show(ways[3])}, the bill says ${show(bill.total)}.` });
+    }
+    const checked = bill.lines.filter((x) => x.sure !== false && x.quantity !== null && x.price !== null && x.total !== null).length;
     return { found, sum, checked };
   }
 
-  globalThis.Bill = { read, judge, number, show };
+  globalThis.Bill = { read, readTwice, judge, number, show };
 })();
