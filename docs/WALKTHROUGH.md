@@ -498,7 +498,7 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 **What:** eight kinds of difficult photos, each with known answers. The page now turns a sideways photo upright, shows unreadable rows as close-ups with empty boxes, and says so when it found no total.
 
-**Why:** fonts are too tidy. So I drew receipts with **digits written by real people** (MNIST, a public collection of 70,000 handwritten digits). MNIST stays on my computer, it is not in the project. It was used only to test: nothing was trained (see `PROJECT_GUIDE.md`, part 10, number 13).
+**Why:** fonts are too tidy. So I drew receipts with **digits written by real people** (MNIST, a public collection of 70,000 handwritten digits). MNIST stays on my computer, it is not in the project. In this part it was used only to test. Part 6 trains with it.
 
 | What I found | What I did |
 | --- | --- |
@@ -514,6 +514,111 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 | Say "unreadable, sorry" | The person can read it. The sums are the boring part, and the code still does them |
 
 **`pages.yml`** puts `site/` online after a merge. It runs only on the protected branch, so only after all three checks. It may write pages and nothing else, and every step is fixed to an exact version.
+
+---
+
+## Stage 14, part 6. A digit network, trained here
+
+**Files:** `evals/train_digits.py`, `evals/draw_receipts.py`, `evals/page.mjs`, `site/digits.js`, `site/digits-network.js`, and the third witness in `site/bill.js`
+
+**What:** a small neural network that reads digits written by people. It runs in the visitor's browser, beside Tesseract.
+
+**How the training works, in simple words:**
+
+1. Show the network a digit, slightly turned and stretched. It guesses.
+2. Compare with the right answer. *Loss* is one number for "how wrong".
+3. Move each of its 64,571 *weights* (small numbers) a tiny bit, so that the loss gets smaller.
+4. Repeat for all 55,000 digits, 8 times. It took a few minutes on this laptop, without a graphics card.
+
+| Choice | Why | Alternative |
+| --- | --- | --- |
+| Two layers that look at 5 x 5 points, then two normal layers | A line or a curve looks the same everywhere, so it is learned once (*convolution*) | A normal network alone: larger, and usually worse with pictures |
+| Bend every digit a little differently each time | So it cannot learn the pictures by heart (*overfitting*) | No bending |
+| An 11th answer: "not a digit" | A row also has letters, `x` and `=` | Force every letter to be a digit |
+| One byte for each weight | 86 KB to download, and still 99.03% right | Four bytes: four times larger |
+| Our own 30 lines of JavaScript run it | No new package | A ready library: far larger than the network |
+
+**The network only proposes.** The sum and the grand total decide. It can also raise a doubt: if both Tesseract readings say 3400, which happens to be the right sum, but the network clearly sees 3600, a person is asked. Before, this hid the shop's mistake.
+
+**What broke:**
+
+- The edge of the paper was read as a `1` in almost every row.
+- At first the network overruled two readings that agreed, and printed receipts got worse.
+- `2 x 60 = 120` was "proved" out of very unlikely guesses. With enough guesses, some sum always fits. Now unlikely guesses do not count.
+
+**Results** are in `RESULTS.md`. Test for `tests/test_15_digits.py`:
+
+```python
+"""The digit network of the public page. Needs Node.js, and is skipped without it."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+SITE = Path(__file__).parent.parent / "site"
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+
+SCRIPT = """
+const { readFileSync } = require("node:fs");
+for (const file of ["digits-network.js", "digits.js"]) (0, eval)(readFileSync(process.argv[1] + "/" + file, "utf8"));
+const { ink, width, height } = JSON.parse(readFileSync(0, "utf8"));
+console.log(JSON.stringify(Digits.numbers(Float32Array.from(ink), width, height).map((guesses) => guesses[0])));
+"""
+
+
+def seen(picture: Image.Image) -> list[int]:
+    data = {"ink": [point / 255 for point in picture.tobytes()], "width": picture.width, "height": picture.height}
+    done = subprocess.run(
+        ["node", "-e", SCRIPT, str(SITE)],
+        input=json.dumps(data),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    return [guess["value"] for guess in json.loads(done.stdout)]
+
+
+def drawn(*strokes: list[tuple[int, int]], width: int = 400) -> Image.Image:
+    """Digits drawn as lines, so that the test needs no font and no download."""
+    picture = Image.new("L", (width, 80))
+    for stroke in strokes:
+        ImageDraw.Draw(picture).line(stroke, fill=255, width=6, joint="curve")
+    return picture
+
+
+def one(x: int) -> list[tuple[int, int]]:
+    return [(x, 15), (x, 62)]
+
+
+def seven(x: int) -> list[tuple[int, int]]:
+    return [(x, 16), (x + 26, 16), (x + 10, 62)]
+
+
+def test_digits_close_together_are_one_number():
+    assert seen(drawn(one(60), seven(75), one(200))) == [17, 1]
+
+
+def test_the_edge_of_the_paper_is_not_a_one():
+    assert seen(drawn([(390, 0), (390, 79)], seven(75))) == [7]
+
+
+def test_empty_paper_has_no_numbers():
+    assert seen(Image.new("L", (300, 60))) == []
+
+
+def test_a_black_photo_has_no_numbers():
+    assert seen(Image.new("L", (300, 60), 255)) == []
+
+
+def test_a_photo_full_of_spots_does_not_hang_the_page():
+    picture = Image.effect_noise((2200, 200), 120)
+    assert isinstance(seen(picture), list)
+```
 
 ---
 
@@ -991,7 +1096,8 @@ console.log(JSON.stringify({ ...bill, ...Bill.judge(bill) }));
 TWICE = """
 const { readFileSync } = require("node:fs");
 (0, eval)(readFileSync(process.argv[1], "utf8"));
-const bill = Bill.readTwice(JSON.parse(readFileSync(0, "utf8")).map(([first, second]) => ({ first, second })));
+const rows = JSON.parse(readFileSync(0, "utf8"));
+const bill = Bill.readTwice(rows.map(([first, second, digits]) => ({ first, second, digits })));
 console.log(JSON.stringify({ ...bill, ...Bill.judge(bill) }));
 """
 
@@ -1147,6 +1253,37 @@ def test_strange_signs_do_not_hang_the_page():
 def test_a_misread_heading_is_not_a_scrawled_item(row):
     bill = handwritten((row, row), ("Milk 2 280 560", "Milk 2 280 560"), ("Total 560", "Total 560"))
     assert (len(bill["lines"]), bill["found"]) == (1, [])
+
+
+def saw(*numbers, cost=0.02):
+    """What the digit network saw in a row: one certain number for each place."""
+    return [[{"value": number, "cost": cost}] for number in numbers]
+
+
+def test_the_network_reads_what_the_letter_reader_cannot():
+    bill = handwritten(("Tel  \u00a730 3120", "Tel ? 3120", saw(6, 520, 3120)), ("Total 3120", "Total 3120"))
+    assert numbers(bill) == [(6, 520, 3120, True)]
+
+
+def test_the_network_can_doubt_a_sum_that_fits():
+    """The shop wrote 3600. Both readings say 3400, which happens to be the right sum. That would hide the mistake."""
+    row = "Rice 1kg 10 340 3400"
+    bill = handwritten((row, row, saw(10, 340, 3600)), ("Total 3600", "Total 3600"))
+    assert bill["lines"][0]["sure"] is False
+
+
+def test_the_network_does_not_overrule_two_readings_that_agree():
+    row = "Namak 1 60 110"
+    bill = handwritten((row, row, saw(7, 60, 110)), ("Total 110", "Total 110"))
+    assert numbers(bill) == [(1, 60, 110, False)]
+
+
+def test_a_long_shot_of_the_network_proves_nothing():
+    long_shot = [[{"value": 7, "cost": 0.1}, {"value": 2, "cost": 3.5}], *saw(60, 120)]
+    bill = handwritten(
+        ("Namak ? 60 \u00a7\u00a7", "Namak ? 6\u00a7 \u00a7\u00a7", long_shot), ("Total 420", "Total 420")
+    )
+    assert bill["lines"][0]["sure"] is False
 ```
 
 </details>

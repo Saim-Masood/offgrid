@@ -82,6 +82,8 @@
   // Handwriting. A reader takes some digits for other signs. These are guesses, so a sum must prove them.
   const LOOKS_LIKE = { O: "0", o: "0", D: "0", Q: "0", p: "0", "¢": "60", "©": "62", G: "6", b: "6", l: "1", I: "1", i: "1", "|": "1", T: "71", F: "7", "#": "7", S: "5", s: "5", B: "83", Z: "2", z: "2", R: "2", E: "86", "&": "86", q: "9", g: "9", A: "4" };
 
+  const LONG_SHOT = 2.5; // with enough long shots, some sum always fits by chance
+
   /** Every number that this sign group can be, with how many signs had to be guessed. "1L" and "5kg" are none. */
   function guesses(piece) {
     const core = piece.replace(/^[xX×@=:~®«»-]+|[xX/.,:;~_-]+$/g, "").replaceAll(",", "");
@@ -98,11 +100,12 @@
   }
 
   /** The numbers of one row, from two readings. Only what was read by at least one of them can come out. */
-  function prove(readings) {
+  function prove(readings, digits = []) {
     let best = null, rival = false;
     const places = readings.map((row) => row.replace(/([\d\w])\s*[=×]\s*/g, "$1 = ").split(/[\s=]+/).map(guesses).filter((x) => x.length).slice(-6));
     // The two readings can only be mixed place by place if they saw equally many numbers.
     const mixed = places.length === 2 && places[0].length === places[1].length ? [places[0].map((x, i) => [...x, ...places[1][i]])] : places;
+    if (digits.length >= 3) mixed.push(digits.slice(-3).map((all) => all.filter((one) => one.cost < LONG_SHOT))); // the third witness, the digit network
     for (const row of mixed) row.forEach((totals, k) => row.slice(0, k).forEach((prices, j) => row.slice(0, j).forEach((quantities) => {
       for (const t of totals) for (const p of prices) for (const q of quantities) {
         if (Math.abs(q.value * p.value - t.value) > 0.011) continue;
@@ -128,14 +131,17 @@
   }
 
   /** No sum fits. Then take the last three numbers as they stand, quantity, price, total, for a person to look at. */
-  function inOrder(readings) {
-    const [most] = readings.map((row) => row.split(/[\s=]+/).map(guesses).filter((x) => x.length)).sort((a, b) => b.length - a.length);
+  function inOrder(readings, digits) {
+    const read = readings.map((row) => row.split(/[\s=]+/).map(guesses).filter((x) => x.length)), cost = (groups) => groups.slice(-3).reduce((sum, all) => sum + all[0].cost, 0);
+    const agree = read.length === 2 && read.every((x) => x.length >= 3 && cost(x) === 0) && read[0].slice(-3).every((all, n) => all[0].value === read[1].at(n - 3)[0].value);
+    // The network goes first when it is sure of itself, but not against two readings that agree.
+    const [most] = !agree && digits.length >= 3 && cost(digits) < 1.5 ? [digits] : read.toSorted((a, b) => b.length - a.length);
     if (most.length < 3) return {};
     const [quantity, price, total] = most.slice(-3).map((all) => all.toSorted((a, b) => a.cost - b.cost)[0].value);
     return { quantity, price, total };
   }
 
-  /** A photo, read twice. rows: [{ first, second }]. A line is `sure` if its own sum proves the numbers. */
+  /** A photo, read twice. rows: [{ first, second, digits }], digits from the network in digits.js, or missing. A line is `sure` if its own sum proves the numbers. */
   function readTwice(rows) {
     const either = rows.map((row) => row.first || row.second), bill = read(either), other = read(rows.map((row) => row.second || row.first));
     // "ITEM QTY PRICE TOTAL" is a heading, so the word alone is not enough: a number must follow it.
@@ -143,18 +149,21 @@
     const totalAt = rows.findIndex((row) => isTotal(row.first) || isTotal(row.second)), lines = [];
     rows.forEach((row, at) => {
       if ((totalAt >= 0 && at >= totalAt) || NOT_A_LINE.test(either[at]) || ADDED.test(either[at])) return;
-      const plain = bill.lines.find((x) => x.rows.includes(at)), spare = other.lines.find((x) => x.rows.includes(at)), proof = prove([row.first, row.second].filter(Boolean));
+      const plain = bill.lines.find((x) => x.rows.includes(at)), spare = other.lines.find((x) => x.rows.includes(at)), digits = row.digits ?? [], proof = prove([row.first, row.second].filter(Boolean), digits);
       // A scrawl: a name, and at least two groups that look like numbers. Show the row, and let a person type it.
       const scrawl = Math.max(signs(row.first), signs(row.second)) >= 2 && /\p{L}{2}/u.test(row.first + " " + row.second);
       const base = plain ?? spare ?? (scrawl ? { name: either[at].replace(/\s+\S*[^\p{L}\s].*$/u, "").trim(), rows: [at] } : null);
       if (!base || (!proof && !scrawl)) return;
-      if (proof) lines.push({ ...base, quantity: proof.quantity, price: proof.price, total: proof.total, sure: true, guessed: proof.cost > 0 });
-      else lines.push({ ...base, quantity: null, price: null, total: null, ...inOrder([row.first, row.second]), sure: false });
+      if (proof) lines.push({ ...base, quantity: proof.quantity, price: proof.price, total: proof.total, sure: true, guessed: proof.cost > 0.3 });
+      else lines.push({ ...base, quantity: null, price: null, total: null, ...inOrder([row.first, row.second], digits), sure: false });
+      // The sum fits, but the network clearly sees another total. That may be the shop's mistake, misread as the right number.
+      const seen = digits.length >= 3 ? digits.at(-1)[0] : null;
+      if (proof && seen && seen.cost < 0.3 && seen.value !== proof.total && digits.at(-2)[0].value === proof.price) lines.at(-1).sure = false;
       // Every total that this row could have. The grand total may prove one of them later.
-      lines.at(-1).others = [row.first, row.second].flatMap((x) => (x.split(/[\s=]+/).map(guesses).filter((all) => all.length).at(-1) ?? []).map((one) => one.value));
+      lines.at(-1).others = [row.first, row.second].flatMap((x) => (x.split(/[\s=]+/).map(guesses).filter((all) => all.length).at(-1) ?? []).map((one) => one.value)).concat((digits.at(-1) ?? []).filter((one) => one.cost < 3).map((one) => one.value));
     });
     const sum = lines.reduce((all, line) => all + (line.total ?? 0), 0);
-    const totals = totalAt < 0 ? [] : [rows[totalAt].first, rows[totalAt].second].flatMap((x) => guesses(x.replace(/^.*?t[o0]ta[l1i]\s*|^\W*\p{L}\S*\s+/iu, "").replaceAll(" ", "")).sort((a, b) => a.cost - b.cost).map((one) => one.value));
+    const totals = totalAt < 0 ? [] : [rows[totalAt].first, rows[totalAt].second].flatMap((x, at) => guesses(x.replace(/^.*?t[o0]ta[l1i]\s*|^\W*\p{L}\S*\s+/iu, "").replaceAll(" ", "")).concat(at === 0 ? rows[totalAt].digits?.at(-1) ?? [] : [])).sort((a, b) => a.cost - b.cost).map((one) => one.value);
     const total = totals.find((x) => same(x, sum)) ?? totals[0] ?? bill.total ?? other.total;
     // A misread total can fit its own line by chance. Then the grand total is wrong by exactly the difference.
     if (total !== null && !same(total, sum)) for (const line of lines) if (line.others.some((x) => same(x - line.total, total - sum))) line.sure = false;

@@ -438,6 +438,9 @@ So you approve exact words, and nobody can change them behind you.
 | `run.py` | Three ways: `plain_script`, `alone`, `harness` | Check the same bills in the chosen way, save after each bill, then compare with `answers.json` |
 | `script.py` | Four patterns for four known bill layouts | Read with patterns, match by spelling, use the same `checks.py`. If the agent cannot beat this, we do not need the AI |
 | `score.py` | `score`, `likely_range` | Reported and planted is **caught**. Reported but not planted is a **false alarm**. The range says how sure we can be with so few bills |
+| `train_digits.py` | Trains the digit network of the public page | 60,000 MNIST digits, each bent a little differently in every round, plus drawn letters as "not a digit". Writes `site/digits-network.js` |
+| `draw_receipts.py` | Eight kinds of difficult receipt photos with known answers | `content` invents a bill, `written` writes it, `photographed` adds shadow, blur and a turn. Uses only MNIST *test* digits |
+| `page.mjs` | Tests the real page with these photos | Opens three browsers without a window, reads every photo, and counts with and without the network |
 | `search.py` | One measurement | For 144 shortened names: is the right price among the first three? |
 
 **Why a random generator gives the same bills every time:** it starts from a fixed **seed** (a start number). Practice uses 1, and test uses 2.
@@ -450,6 +453,8 @@ So you approve exact words, and nobody can change them behind you.
 | `page.css` | Colours, sizes, the phone layout | On a phone, the item's name gets its own row |
 | `page.js` | Takes a file, picks the right reader, fills the table, draws the red ring | `open` reads, `fill` makes the table, `judge` shows the result again after every correction, `ask` shows a close-up of a doubtful row |
 | `bill.js` | Finds the lines and checks the sums. Knows nothing about the page, so it can be tested alone | `read`: of three numbers, which two multiplied come nearest to the third? `judge`: sums, total, same line twice. For photos, `readTwice` compares two readings and lets the sums choose |
+| `digits.js` | Finds single digits in a row and asks the network | `pieces` finds ink that hangs together, `centred` makes a 28 x 28 picture as in MNIST, `chances` is the network, `cut` separates two digits that touch |
+| `digits-network.js` | The trained network: 64,571 small numbers (*weights*) | Made by `evals/train_digits.py`. Never edit it by hand |
 | `readers/` | Tesseract.js (photos) and pdf.js (PDFs), with their licences. Not ours, not changed | Loaded only when somebody adds a file. After that they work without internet |
 | `samples/` | A printed receipt, a handwritten one and a PDF to try, each with one mistake | Invented names |
 | `runs.js` | Two real checks by the installed program, recorded on 27 December | Played by `thinking.js` |
@@ -824,7 +829,7 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
-| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured: digits by real people are not read, a person types them |
+| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured: 18 of 24 rows with real digits, 8 of 22 with joined writing. A person types the rest |
 | **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
@@ -1047,7 +1052,7 @@ photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
 
 ### 13. "Which handwriting dataset did you train on?" (28 December)
 
-**None. I trained nothing in this project.** This is an important question, because three different things are easily mixed up:
+**Until this point: none. I had trained nothing.** (Number 14 changes that.) This is an important question, because three different things are easily mixed up:
 
 | Word | Intuition | In Offgrid |
 | --- | --- | --- |
@@ -1079,9 +1084,38 @@ photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
 
 **What I would do first:** collect real receipts from local shops, with permission and without names, and write down the right answers. Without them, I could not even measure if training helped. **First the exam, then the school.**
 
-**Two honest limits:** the scripts that draw the test receipts are in a temporary folder, so today nobody else can repeat this measurement. And the receipts for finding rules and for testing took their digits from the same 400, so some digits may appear in both.
+**An honest limit:** the receipts for finding rules and for testing took their digits from the same 400, so some digits may appear in both.
 
-**Say it in an interview:** "I did not train a model. I used a finished one, measured where it fails, and built the program so that its failures are visible and not dangerous."
+### 14. Now I did train one (28 December)
+
+- **Situation:** the finished reader learned from fonts, and could not read digits written by people. "Make sure you have trained on the datasets."
+- **Intuition:** a child learns a 5 by seeing thousands of ugly fives, not by reading a definition. After each wrong guess, the child changes a little. So does the network.
+- **The data:** MNIST, 70,000 digits by real people.
+
+```text
+60,000 training digits ──> 55,000 to learn from
+                       └─>  5,000 kept back, to watch the progress
+10,000 test digits ─────> the exam, and the digits on my test receipts. Never used for training.
+```
+
+- **Why split them?** If you practise with the exam questions, a good mark means nothing.
+- **What I did:** a small network (64,571 numbers, 86 KB). It joined as a **third witness**. The judge, which is the sum, stayed the same.
+- **What happened:** 99.03% on single digits. On new receipts with real digits: **from 2 to 18 of 24 rows**. All eight kinds together: from 100 to 130 of 164. No false accusation, and nothing hidden.
+- **It also got one thing worse:** faded print, from 19 to 18 of 22. That stays in the table.
+- **Lesson 1:** 99% on the simple task became 75% on the real one. The hard part was not the network. It was finding the digits, and knowing when not to believe it.
+- **Lesson 2:** a new witness must also be able to be wrong. My first version trusted it too much, and printed receipts got worse.
+- **Not tested:** a real receipt from a shop.
+- **Say it in an interview:** "I trained a small digit network on MNIST. It is 99% right on single digits, and it raised my receipts with real digits from 2 to 18 of 24 rows. It only proposes: the arithmetic decides, so its mistakes become questions and not accusations."
+
+**Where everything is:**
+
+| What | Where |
+| --- | --- |
+| The training | `evals/train_digits.py` |
+| The trained network | `site/digits-network.js` |
+| The code that uses it | `site/digits.js`, and `prove` in `site/bill.js` |
+| The test receipts, and the measurement | `evals/draw_receipts.py`, `evals/page.mjs` |
+| MNIST itself | Not in the project: 12 MB, and only needed to train again |
 
 ### What comes next, and why in this order
 

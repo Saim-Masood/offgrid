@@ -14,7 +14,7 @@ function script(path) {
 
 let photoReader = null; // loading takes seconds, so it is kept for the next photo
 async function loadPhotoReader() {
-  if (!globalThis.Tesseract) await script("readers/tesseract.min.js");
+  await Promise.all(["readers/tesseract.min.js", "digits.js", "digits-network.js"].map(script));
   return Tesseract.createWorker("eng", 1, { workerPath: address("readers/worker.min.js"), corePath: address("readers/tesseract-core-simd-lstm.wasm.js"), langPath: address("readers"), cacheMethod: "none" });
 }
 
@@ -35,14 +35,23 @@ function evenLight(canvas) {
 
 /** Reads a picture twice, as it is and with even light. The two make different mistakes, so they can check each other. */
 async function readCanvas(given) {
-  const { canvas, found } = await upright(given), rows = found.map((row) => ({ ...row, first: row.text, second: "" }));
+  const { canvas, found } = await upright(given), clean = evenLight(canvas), rows = found.map((row) => ({ ...row, first: row.text, second: "" }));
   const middle = ({ box }) => (box.top + box.bottom) / 2;
-  for (const row of await readOnce(evenLight(canvas))) {
+  for (const row of await readOnce(clean)) {
     const twin = rows.find((one) => !one.second && Math.abs(middle(one) - middle(row)) < (row.box.bottom - row.box.top) / 2);
     if (twin) twin.second = row.text;
     else rows.push({ ...row, first: "", second: row.text });
   }
+  rows.forEach((row) => { row.digits = digitsOf(clean, row.box); });
   return { canvas, rows: rows.sort((a, b) => middle(a) - middle(b)) };
+}
+
+/** The third witness: the digit network looks at the same row. */
+function digitsOf(clean, box) {
+  const { width } = clean, top = Math.floor(box.top * clean.height), height = Math.ceil(box.bottom * clean.height) - top;
+  if (height < 8) return [];
+  const points = clean.getContext("2d").getImageData(0, top, width, height).data;
+  return Digits.numbers(Float32Array.from({ length: width * height }, (x, i) => 1 - points[i * 4] / 255), width, height);
 }
 
 function turned(canvas, quarters, size = 1) {

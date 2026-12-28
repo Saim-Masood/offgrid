@@ -37,7 +37,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
 - About 5.5 minutes a bill, the target is 5
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
-- The page cannot read untidy real digits (0 of 25 rows). It shows close-ups and a person types. Real receipts from a shop are still needed
+- The page has its own digit network: 18 of 24 rows with real digits (before 2). Joined writing is still hard. Real receipts from a shop are still needed
 - Three extra test files are in `WALKTHROUGH.md`. You must copy them into `tests/`
 - The sandbox on this laptop is still the old one. Run `offgrid doctor --fix` with Docker open
 
