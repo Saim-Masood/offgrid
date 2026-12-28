@@ -11,6 +11,7 @@ I am building it to learn, and must defend every line in interviews. I know Pyth
 | Every session starts | `docs/PROGRESS.md` |
 | Working on a stage | the one matching file in `docs/stages/` |
 | Why something was built this way | `docs/WALKTHROUGH.md` |
+| What a file is for, or which part to choose | `docs/PROJECT_GUIDE.md` |
 | A question of design | `docs/ARCHITECTURE.md` |
 | Anything touching the sandbox, files, approval or privacy | `docs/SECURITY.md` |
 

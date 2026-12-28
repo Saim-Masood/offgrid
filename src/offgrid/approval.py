@@ -17,10 +17,15 @@ def propose(db, finding):
         db.execute("INSERT OR IGNORE INTO findings (body) VALUES (?)", (body,))
 
 
+def every(db):
+    """All findings: a list of (id, finding, digest of its body, state)."""
+    rows = db.execute("SELECT id, body, state FROM findings ORDER BY id")
+    return [(id, json.loads(body), digest(body), state) for id, body, state in rows]
+
+
 def waiting(db):
     """Findings a person has not judged yet: a list of (id, finding, digest of its body)."""
-    rows = db.execute("SELECT id, body FROM findings WHERE state = 'waiting' ORDER BY id")
-    return [(id, json.loads(body), digest(body)) for id, body in rows]
+    return [(id, finding, seen) for id, finding, seen, state in every(db) if state == "waiting"]
 
 
 def decide(db, id, seen, approved):

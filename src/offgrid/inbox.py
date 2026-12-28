@@ -26,6 +26,15 @@ clean.save(sys.stdout.buffer, "JPEG")
 PHOTOS = (".jpg", ".jpeg", ".png")
 
 
+def kept_text(data):
+    return config.WORK / "read" / f"{hashlib.sha256(data).hexdigest()}.txt"
+
+
+def is_read(path):
+    """True if the words are known already, so opening it needs no sandbox and no model."""
+    return path.suffix.lower() == ".txt" or kept_text(path.read_bytes()).exists()
+
+
 def read_text(path, model):
     """The words on a bill. Suppliers' files are only ever opened inside the sandbox.
 
@@ -38,7 +47,7 @@ def read_text(path, model):
     if path.suffix.lower() == ".txt":
         return path.read_text(encoding="utf-8")
     data = path.read_bytes()
-    kept = config.WORK / "read" / f"{hashlib.sha256(data).hexdigest()}.txt"
+    kept = kept_text(data)
     if kept.exists():
         return kept.read_text(encoding="utf-8")
     if path.suffix.lower() == ".pdf":
@@ -63,13 +72,15 @@ def open_bill(path, model):
     return Bill(path.stem, read_text(path, model), received, path.suffix.lower() in PHOTOS)
 
 
+def files(folder):
+    return [path for path in sorted(folder.iterdir()) if path.suffix.lower() in (".txt", ".pdf", *PHOTOS)]
+
+
 def load(folder, model):
-    kinds = (".txt", ".pdf", *PHOTOS)
     bills = []
-    for path in sorted(folder.iterdir()):
-        if path.suffix.lower() in kinds:
-            try:
-                bills.append(open_bill(path, model))
-            except sandbox.SandboxError:  # one broken file must not stop the check of all the others
-                print(f"{path.name}  CANNOT BE OPENED, check it yourself")
+    for path in files(folder):
+        try:
+            bills.append(open_bill(path, model))
+        except sandbox.SandboxError:  # one broken file must not stop the check of all the others
+            print(f"{path.name}  CANNOT BE OPENED, check it yourself")
     return bills

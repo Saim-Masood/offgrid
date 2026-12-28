@@ -24,6 +24,9 @@ You only need seven words for this project.
 | A PDF or photo attacks the program that opens it | Opened only in the sandbox | `inbox.py` | |
 | Bills leave the shop | Only this computer's address is allowed, no cloud model names, and proxy settings are ignored | `config.py`, `model.py` | Someone who can change the code |
 | A finding changes between looking and approving | The digest must match | `approval.py` | |
+| Another website in the same browser uses our page | A secret key for each start, and a check of the address | `server.py` | A harmful browser extension sees every page |
+| A bill contains web code | Added only as text, and the browser runs nothing from outside | `desk.js`, `server.py` | |
+| The AI copies a number from another line | It must stand beside the item's name | `checks.py` | A name over two rows gets the weaker check |
 | Another AI app approves something | The MCP server can only read | `mcp_server.py` | That app sees what it reads. See below |
 
 ## Three rules for real bills
