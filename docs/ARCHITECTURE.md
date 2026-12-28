@@ -215,6 +215,14 @@ These names and shapes are fixed, because the tests depend on them.
 - **What I give up:** a new way in for strange files. The size, the kind and the name are checked, and a file is still opened only in the sandbox.
 - **What would change my mind:** a faster computer, where thinking costs seconds.
 
+### 8. Visitors check their own bill, in their own browser
+
+- **Chose:** the public page reads a photo or PDF on the visitor's device, with Tesseract.js and pdf.js, and checks the sums. This changes note 7, which said that the public page takes no bills.
+- **Rejected:** uploading to a server. The reason in note 7 still stands: bills would leave their owner, and it costs money.
+- **Why:** people try things before they install them.
+- **What I give up:** 9 MB more in the project, and two packages to keep up to date. The page finds fewer kinds of mistakes than the program, and says so.
+- **What would change my mind:** visitors who get many misread numbers.
+
 ## What can fail
 
 | What fails | How you notice | What happens next |

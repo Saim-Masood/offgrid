@@ -37,6 +37,8 @@ This is a real result of the AI on a practice bill with an attack written on it.
 
 ![The steps of a check, with bars that show how near three products are to each name on the bill](docs/steps.png)
 
+The page in `site/` lets anybody try it before installing. It reads a photo or PDF inside the browser and checks the sums. The file is not uploaded, and no AI tokens are used.
+
 ## Results
 
 Laptop: Intel i5-8365U, 16 GB of memory, no graphics card. Model: `qwen3.5:4b`. Every run is in [docs/RESULTS.md](docs/RESULTS.md).

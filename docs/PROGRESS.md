@@ -2,7 +2,7 @@
 
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
-**Now:** stages 0 to 14 are on GitHub (pull request 2), where all 97 tests pass with real Docker. Newer, only on this laptop: adding bills and watching the steps
+**Now:** stages 0 to 14 are on GitHub (pull request 2), where all 97 tests pass with real Docker. Newer, only on this laptop: adding bills, watching the steps, and a public page where visitors check their own bill
 **Next action:** plug in, open Docker and Ollama, close the browser, then double-click `work/practice.cmd`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
@@ -28,6 +28,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - 27 Dec 2026: Claude writes the code and explains it in `WALKTHROUGH.md`. Before, you were to write it
 - 27 Dec 2026: show every match (note 4), and search by meaning alone (note 5)
 - 28 Dec 2026: a page on this computer (note 6), with three.js inside the program
+- 28 Dec 2026: visitors' bills are read in their own browser (note 8), with Tesseract.js and pdf.js in `site/readers/`
 - 28 Dec 2026: show the steps and scores, not the model's private thinking (note 7)
 - 27 Dec 2026: one Ollama model in memory. Two did not fit next to a browser
 
@@ -36,7 +37,7 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
 - About 5.5 minutes a bill, the target is 5
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
-- Two extra test files are in `WALKTHROUGH.md`. You must copy them into `tests/`
+- Three extra test files are in `WALKTHROUGH.md`. You must copy them into `tests/`
 - The sandbox on this laptop is still the old one. Run `offgrid doctor --fix` with Docker open
 
 ## What I still find hard

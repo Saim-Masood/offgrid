@@ -120,6 +120,7 @@
 
   let playing = 0;
   globalThis.Thinking = {
+    item,
     /** Shows all steps. Steps that are there already stay, so an open part does not close while you read. */
     draw(place, data) {
       playing++;

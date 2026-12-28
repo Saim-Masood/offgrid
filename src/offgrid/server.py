@@ -30,6 +30,7 @@ POLICY = (
 )
 MOST_BYTES = 10_000
 MOST_FILE_BYTES = 25_000_000  # a phone photo of 108 megapixels has about 16 million
+CHUNK = 64_000
 NOT_OURS = "Open the page from the window where you started Offgrid."
 
 
@@ -225,16 +226,18 @@ class Handler(BaseHTTPRequestHandler):
             "/api/decide": self.desk.decide,
             "/api/story": self.desk.story,
         }
+        size = self.headers.get("Content-Length", "0")
         if not self.is_ours():
-            return self.words(HTTPStatus.FORBIDDEN, error=NOT_OURS)
+            return self.refuse(HTTPStatus.FORBIDDEN, NOT_OURS)
+        if self.path != "/api/add" and self.path not in actions:
+            return self.refuse(HTTPStatus.NOT_FOUND, "There is no such page.")
+        most = MOST_FILE_BYTES if self.path == "/api/add" else MOST_BYTES
+        if not size.isdecimal() or int(size) > most:
+            return self.refuse(HTTPStatus.BAD_REQUEST, f"That is larger than {most:,} bytes.")
+        size = int(size)
         if self.path == "/api/add":
-            return self.add()
-        if self.path not in actions:
-            return self.words(HTTPStatus.NOT_FOUND, error="There is no such page.")
+            return self.add(size)
         try:
-            size = int(self.headers.get("Content-Length", 0))
-            if not 0 <= size <= MOST_BYTES:
-                raise ValueError("too long")
             told = actions[self.path](json.loads(self.rfile.read(size) or b"{}"))
         except approval.ApprovalError as error:
             return self.words(HTTPStatus.CONFLICT, error=str(error))
@@ -242,13 +245,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.words(HTTPStatus.BAD_REQUEST, error="The page sent something that cannot be read.")
         return self.words(HTTPStatus.OK, **(told or self.desk.state()))
 
-    def add(self):
+    def refuse(self, status, error):
+        """Say no without using what was sent, then throw it away.
+
+        Windows cuts the line if we close it with something unread, and the answer can be lost with it.
+        """
+        self.words(status, error=error)
+        self.connection.settimeout(2)  # for a sender that promises more than it sends
+        for _ in range(MOST_FILE_BYTES // CHUNK):
+            if len(self.rfile.read1(CHUNK)) == 0:
+                return
+
+    def add(self, size):
         """A new bill from the page. It is only saved here. Opening it is the sandbox's job."""
         try:
-            size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= MOST_FILE_BYTES:
-                self.close_connection = True  # the rest of the file is not read
-                raise ValueError("This file is empty or larger than 25 MB.")
+            if not size:
+                raise ValueError("This file is empty.")
             path = inbox.put(self.desk.folder, unquote(self.headers.get("X-File-Name", "")), self.rfile.read(size))
         except ValueError as error:
             return self.words(HTTPStatus.BAD_REQUEST, error=str(error))

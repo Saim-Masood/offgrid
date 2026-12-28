@@ -83,7 +83,7 @@ offgrid/
 | `docs/` | Remembers why | 8 pages, 3 pictures, 14 stage files | You read the page that fits your question |
 | `.github/workflows/` | Checks every change | 2 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag starts both |
 | `.claude/` | Sets up Claude Code | Settings, 2 commands | Claude reads it when a session starts |
-| `site/` | Shows the project to the public | `index.html`, `runs.js` (two real checks, recorded), and copies of `thinking.js` and `thinking.css` | `thinking.js` plays the recording. Nothing to build. A test compares the copies with the originals |
+| `site/` | Shows the project to the public | See the table below | `page.js` gives a file to a reader, `bill.js` checks the sums, `thinking.js` shows the steps. Nothing to build |
 | `data/` | Bills to practise on | `practice/` (10 bills), `test/` (100 bills) | Each set has bills, prices and the right answers |
 | `work/` | Remembers what happened | The database, the letter, saved vectors | The program makes and fills it |
 | `private/` | Will hold real bills | Nothing yet | Only you may open it |
@@ -441,6 +441,21 @@ So you approve exact words, and nobody can change them behind you.
 | `search.py` | One measurement | For 144 shortened names: is the right price among the first three? |
 
 **Why a random generator gives the same bills every time:** it starts from a fixed **seed** (a start number). Practice uses 1, and test uses 2.
+
+### `site/`: the public page
+
+| File | What it does | The logic |
+| --- | --- | --- |
+| `index.html` | The text, the drawings, and the rule "connect to no other website" | The drawings are **SVG**: shapes written as text, sharp at every size |
+| `page.css` | Colours, sizes, the phone layout | On a phone, the item's name gets its own row |
+| `page.js` | Takes a file, picks the right reader, fills the table, draws the red ring | `open` reads, `fill` makes the table, `judge` shows the result again after every correction |
+| `bill.js` | Finds the lines and checks the sums. Knows nothing about the page, so it can be tested alone | `read`: of three numbers, which two multiplied come nearest to the third? `judge`: sums, total, same line twice |
+| `readers/` | Tesseract.js (photos) and pdf.js (PDFs), with their licences. Not ours, not changed | Loaded only when somebody adds a file. After that they work without internet |
+| `samples/` | A photo and a PDF to try, each with one mistake | Invented names |
+| `runs.js` | Two real checks by the installed program, recorded on 27 December | Played by `thinking.js` |
+| `thinking.js`, `thinking.css` | Copies from `src/offgrid/desk/` | A test compares them with the originals |
+
+To see it as a website: `uv run python -m http.server -d site`, then open `http://localhost:8000`.
 
 ### `docs/`: the memory
 
@@ -808,6 +823,7 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
+| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Handwriting and bad photos, if people agree to send them | Tested offline and against leaks. No real receipt yet |
 | **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
@@ -957,13 +973,43 @@ Noor Basmati Rice 5 kg     74%
 The percent is how near the two *meanings* are, not how sure the AI is. Even sugar got 74% for flour, so **the distance to the second place says more than the number itself**.
 
 - **Is this the AI's thinking?** No, and the page says so. Private thinking is switched off, because it costs minutes for each step here. You see what the AI **did** and what the code **answered**. For trust this is even better: a model can tell a nice story about its reasons, but the journal cannot.
-- **Why can the public page not check your bill?** Your bill would have to leave your computer. That breaks the one promise of this project. So it plays recordings, and says that they are recordings.
+- **Why did the public page not check your bill?** I thought it would have to leave your computer. So it only played recordings. Story 10 shows a better answer, found the same day.
 - **What happened:**
   - **The scores explained an old mistake.** "Saf Cheeni" (sugar) became rice. The three offers had 78.8%, 78.3% and 78.1%. That is a coin toss, and nobody could see it. Now the page writes "Close call" when first and second are less than 1 point apart. That limit is my opinion. It is not measured.
   - **I found a bug in my own old code.** Some PDFs have a hidden sign at the end of a row (`\r`). The first reading had it, the saved copy did not. Other text gives another run id, so a finished check looked as if it had never happened. The page showed no steps, I thought my new page was broken, and the fault was in `inbox.py`.
   - **One odd text file stopped the whole page.** Windows can save text in a way we could not read (UTF-16). Now strange letters become `�` and the other bills go on.
 - **What is not tested:** a new check with the real AI through this page, and the photo sample with the real AI. For my tests a script played the AI, because memory was short. The recordings are real.
 - **Lesson:** showing the working is not decoration. It found one weakness and one bug on its first day.
+
+### 10. The bill stays, the reader travels (28 December)
+
+- **Situation:** a visitor could only watch. You asked: can they add their own receipt on the landing page?
+- **Intuition:** you want a letter translated, but it is private. You can post it to a translator, or **invite the translator to your house**. We send the reader to the visitor. The bill never leaves the house.
+- **What I did:**
+
+| Part | How it works |
+| --- | --- |
+| A photo | Tesseract.js compares shapes with letters. It says how sure it is of each row |
+| A PDF | The words are stored inside, so pdf.js only takes them out. Nothing is guessed |
+| Finding the lines | "2 280 560": which two numbers multiplied give the third? No supplier layout is needed |
+| The sums | Plain code. A red ring marks the row, on the visitor's own photo |
+| Drawings | Three pictures for the hybrid: **the AI reads, the code decides, you approve** |
+
+**What "hybrid" means here.** Two kinds of workers, each doing what it is good at. AI is good at untidy words and bad at sums. Code is the opposite. (We also tried a *hybrid search*, meaning plus spelling. It was measured, it was worse, and we removed it. Do not mix up the two in an interview.)
+
+**What costs what:**
+
+| | Public page | Installed program |
+| --- | --- | --- |
+| Language model | none | a small one on the laptop |
+| AI tokens | 0 | about 8,900 for one bill, all on the laptop, so nobody sends you an invoice |
+| Internet during a check | none, after the readers are loaded | none |
+
+- **What happened:** the page first said "No mistake" about a receipt that had one. The reader saw `3` as `B`, and the line was silently left out. Now the page says how many lines it could check.
+- **Also:** I wrote "no AI" and had to take it back. The photo reader has a small neural network inside. "No AI tokens" is true, and we can defend it.
+- **A test that lied:** "endless printing is stopped early" was green, and it took 45 seconds. The test checked *that* it stops, not *when*. If a name promises "early", the test must hold a clock.
+- **Not tested:** a real receipt from a real shop. My photo sample is drawn by a program.
+- **Lesson:** "nothing found" and "nothing checked" look the same, unless you say which one it is.
 
 ### What comes next, and why in this order
 

@@ -1,7 +1,7 @@
 import subprocess
 import tempfile
 import uuid
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import config
 
@@ -54,8 +54,12 @@ def run(code, stdin=b""):
         )
         # Never read past the limit: --memory protects the container, not this program.
         parts = [readers.submit(stream.read, limit + 1) for stream in (process.stdout, process.stderr)]
-        late = wait(parts, config.SANDBOX_SECONDS).not_done
-        too_big = any(len(part.result()) > limit for part in parts if part.done())
+        late = too_big = False
+        try:
+            # One at a time: code that prints without end keeps its second output open and silent.
+            too_big = any(len(part.result()) > limit for part in as_completed(parts, config.SANDBOX_SECONDS))
+        except TimeoutError:
+            late = True
         if late or too_big:
             process.kill()  # first, because docker kill hangs while a full pipe is still attached
             subprocess.run(["docker", "kill", name], capture_output=True)  # noqa: S603, S607

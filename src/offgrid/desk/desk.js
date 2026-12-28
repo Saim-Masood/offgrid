@@ -227,7 +227,8 @@ function see(which) {
 
 async function add(file) {
   if (!file || busy) return;
-  complain("");
+  complain(file.size > 25_000_000 ? "This file is larger than 25 MB." : "");
+  if (file.size > 25_000_000) return;
   try {
     const { added, ...next } = await call("/api/add", file);
     if (file.type.startsWith("image/")) photos.set(added, await createImageBitmap(file).catch(() => null));

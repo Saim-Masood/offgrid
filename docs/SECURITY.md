@@ -22,6 +22,7 @@ You only need seven words for this project.
 | The AI's code prints without end, to fill our memory | We stop reading at 2 MB | `sandbox.py` | |
 | A trick raises the "fair" price to hide an overcharge | Never above the full price | `tools.py` | A discount could still be missed |
 | A file added on the page has an evil name, or is huge | Only letters, digits, space, `-` and `_` stay. Five kinds, 25 MB, never over another bill | `inbox.py`, `server.py` | Many files could fill the disk. Only you have the key |
+| A visitor's bill leaves the public page | It is read in their browser, and the browser may not connect to any other website | `site/index.html` | A new version of the page by someone who can change it |
 | A PDF or photo attacks the program that opens it | Opened only in the sandbox | `inbox.py` | |
 | Bills leave the shop | Only this computer's address is allowed, no cloud model names, and proxy settings are ignored | `config.py`, `model.py` | Someone who can change the code |
 | A finding changes between looking and approving | The digest must match | `approval.py` | |
