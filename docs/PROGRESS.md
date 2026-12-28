@@ -3,7 +3,7 @@
 Claude reads this at the start of every session, and `/finish` updates it. Keep it under one page.
 
 **Now:** Claude built stages 0 to 14 on the branch `build-offgrid`, all on GitHub (pull request 2). All 97 tests pass there, with real Docker
-**Next action:** close the browser, then finish the practice run: `$env:OFFGRID_WORK="work/try-3"; uv run python -m evals.run harness`. It carries on by itself
+**Next action:** plug in, open Docker and Ollama, close the browser, then double-click `work/practice.cmd`. It carries on by itself
 
 | Stage | Target | Merged | Notes |
 | --- | --- | --- | --- |

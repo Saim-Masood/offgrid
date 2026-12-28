@@ -1,12 +1,13 @@
 # Project guide: what every file is for, and how to start your own
 
-This page answers five questions:
+This page answers six questions:
 
 1. [What are all these files, and what is the logic inside?](#3-every-folder-and-file-what-it-does-what-is-inside-and-its-logic)
 2. [What is `pyproject.toml`?](#4-pyprojecttoml-line-by-line)
 3. [How do I start a project well?](#5-start-a-project-from-an-empty-folder)
 4. [How do I know which files and parts I need?](#6-which-files-do-i-need)
 5. [What else could we have used?](#8-every-choice-so-far-and-the-alternatives)
+6. [What did we do so far, and what was the thinking behind it?](#10-the-story-so-far-and-the-thinking-behind-it)
 
 How each stage was *built* is in [WALKTHROUGH.md](WALKTHROUGH.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -486,7 +487,7 @@ A leading dot means "for tools". Many programs hide such files.
 | Folder | What is in it | Can you delete it? |
 | --- | --- | --- |
 | `data/practice/`, `data/test/` | `bills/bill-001.txt` (the bill), `bill-001.received.csv` (what the shop counted), `prices.csv`, `answers.json` | Yes: `uv run python evals/make_bills.py` makes them again |
-| `work/` | `offgrid.db` (journal and decisions), saved vectors, results | **No.** Your decisions are in it |
+| `work/` | `offgrid.db` (journal and decisions), saved vectors, results, and two helpers for the long run ([part 10](#8-waiting-for-memory-28-december)) | **No.** Your decisions are in it |
 | `private/` | Real bills, later | **No.** Nothing can make them again |
 | `.venv/` | A **virtual environment**: packages for this project only, so two projects can use different versions | Yes: `uv sync` |
 
@@ -816,6 +817,120 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | Passwords or real data in Git | `.gitignore` before the first commit |
 | `except Exception: pass` | Catch the exact error, and let the others be loud |
 | Changing settings nobody understands | Remove one and look what breaks |
+
+## 10. The story so far, and the thinking behind it
+
+This part grows. Every piece of work gets the same five lines: the **situation**, the **intuition** (an everyday comparison), **what I did**, **what happened**, and the **lesson**. The newest is at the end.
+
+### The map: where each piece fits
+
+```text
+make it work          make it safe             prove it              ship it
+model, loop,    ->    sandbox, checks,   ->    crash test,     ->    photos, pipeline,
+tools                 approval                 trace, evals          the page
+ done                  done                     HALF DONE              done, not released
+```
+
+**Why this order?** You cannot make something safe before it exists. You should not measure it before it is safe. And you should not give it to people before you measured it. We are now paying for one shortcut: the measuring is late, because the model needs more memory than the laptop has free.
+
+### 1. The agent itself (27 December)
+
+- **Situation:** a small AI is good at reading messy text and bad at sums. It can also be tricked by words on a bill.
+- **Intuition:** a new helper in the shop who reads quickly but cannot be trusted with money. You let them copy the bill. The calculator checks the sums, and you sign.
+- **What I did:** the loop, four tools, a locked room for the AI's code, the checks, the waiting list, and a journal.
+- **What happened:** all 97 tests passed, and then the real AI could not finish one single bill. It wrote the word `"null"` where it meant "nothing", 11 times in a row.
+- **Lesson:** tests check what you imagined. Reality does things you did not imagine. Try the real thing early.
+
+### 2. Teaching a small AI one sum (27 December)
+
+- **Situation:** for "1 free with every 10", the AI has to write a small sum. I gave it an example with numbers.
+- **Intuition:** give a student a solved example, and a weak student copies the *answer*, not the *method*.
+- **What I did:** I replaced the numbers with letters, such as "G free with every N".
+- **What happened:** with numbers it scored 8 of 8, but two were luck. On harder ones, 3 of 6. With letters, 5 of 6.
+- **Lesson:** a copied number is a quiet mistake. A copied letter is a loud error, and the AI can repair it. **Design so that mistakes are loud.**
+
+### 3. The perfect reader (27 December)
+
+- **Situation:** a run with the real AI takes hours. When a result is wrong, is it the AI or our code?
+- **Intuition:** a lamp does not work. First try the socket with a lamp you know is good.
+- **What I did:** a script that reads every bill perfectly, in place of the AI.
+- **What happened:** 58 of 58 mistakes caught, twice, with no false alarms. So our code is fine, and every miss from now on comes from the AI's reading. With one wrong product on each bill, 16 honest lines were accused.
+- **Lesson:** replace one part with a perfect one, and you know where the fault is. It also showed the real weak point: **matching the product**, not the arithmetic.
+
+### 4. The robot at the gate (27 and 28 December)
+
+- **Situation:** one careless change could remove a lock, and nobody would notice.
+- **Intuition:** a smoke alarm. You do not trust it because it hangs there. You hold smoke under it.
+- **What I did:** a pipeline with three jobs. Then I attacked it: a pull request that removed the internet lock.
+- **What happened:** refused in 30 seconds. But GitHub would still have *allowed* the merge. So I protected the branch. On the next change, I saw GitHub say `BLOCKED` while the jobs ran, and `CLEAN` after.
+- **Lesson:** a warning is not a lock. Test the lock by trying to break in.
+
+**The Git words in this step:**
+
+| Word | Meaning | Comparison |
+| --- | --- | --- |
+| Commit | A saved step with a message | A photo in an album |
+| Branch | Your own line of work | A copy of the notebook to write in |
+| Push | Send your commits to GitHub | Posting the photos |
+| Pull request | "Please take my changes" | Handing in homework |
+| Merge | The changes become part of the main work | The homework goes into the book |
+
+### 5. Taking things away to understand them (28 December)
+
+- **Situation:** you asked what every file and every line of `pyproject.toml` is for.
+- **Intuition:** you want to know which cable does what? Pull one out, and see what goes dark.
+- **What I did:** I removed settings and files one at a time, in a copy.
+- **What happened:** six settings did nothing visible. And without `[project.scripts]`, all the tests I ran still passed, but the command was gone.
+- **Lesson:** "it is always there" is not a reason. This is the fastest way to learn any project you did not write.
+
+### 6. Three holes, found by explaining (28 December)
+
+- **Situation:** while writing an example for this guide, I ran a real bill through the code by hand.
+- **Intuition:** explain your work to a friend, and you hear your own mistake halfway through the sentence.
+- **What I did:** I closed three holes.
+
+| Hole | Think of it as |
+| --- | --- |
+| A number only had to be *somewhere* on the bill | Checking that a key exists, not that it fits this door |
+| A huge number crashed the program, again at every start | A page in the diary that makes you faint each time you open it |
+| The sandbox used another `pypdf` than the one we scan | Testing the brakes of a different car |
+
+- **What happened:** my first repair of the second hole was wrong too. A huge *negative* number still crashed it. My own test caught it.
+- **Lesson:** after every repair, attack the repair.
+
+### 7. The page (28 December)
+
+- **Situation:** everything worked, for people who type commands. A shop owner does not.
+- **Intuition:** a shop counter. A bill lies on it, you circle the wrong row in red, stamp it, and put it on the spike. **People already know how to use a counter**, so the page needs no lesson.
+- **What I did:** a small server that only this laptop can reach, and one page with a 3D bill.
+- **Why 3D, and not only a table?** It answers one question at a glance: *where* on the paper is the mistake? The table below answers the second one: was it matched with the right product? If you remove the 3D, everything still works (**Show as text**).
+- **What happened:** the page made an old mistake visible. The AI had matched sugar with rice. Now it says so in red.
+- **Lesson:** motion must mean something. Ring = look here. Stamp = decided. Spike = finished. Nothing else moves, so the processor is free for the AI.
+
+**The surprising danger:** the page is only on your laptop, so is it safe? No. Every website you have open in the same browser can knock at its door. So each start has a new secret key, like a hotel card that works for one stay.
+
+### 8. Waiting for memory (28 December)
+
+- **Situation:** 8 practice bills and the exam are left. The AI needs 5.5 GB of free memory. While I write this, 0.6 GB is free, because the browser uses 10.8 GB.
+- **Intuition:** a kitchen table. The AI is a big pot. If the table is full of other things, pushing the pot onto it makes everything fall.
+- **What I did:** two small helpers in `work/`. They stay on this laptop and are not part of the program.
+
+| File | What it does | The logic |
+| --- | --- | --- |
+| `work/practice.cmd` | You double-click it | Wait for Docker, renew the sandbox, then start the guard. If a step fails, it stops and says so |
+| `work/guard.py` | Looks after the long run | Wait until 5.5 GB is free, then start. Below 0.6 GB for half a minute: stop the run, empty the memory, wait, go on. Keep the laptop awake meanwhile |
+
+- **Why can it stop at any moment?** The journal. Every finished step is on disk, so a stop costs one step, not one night. We built that for power cuts, and now it solves another problem too.
+- **What happened:** three earlier runs were stopped by low memory. The new file is tested only up to "waiting for Docker".
+- **Lesson:** do not fight the machine. Make the work able to pause.
+
+### What comes next, and why in this order
+
+1. **The 8 practice bills.** Practice is for learning: we may look at mistakes and change something, **once** more.
+2. **The exam, 100 bills, one time.** After that, nothing may be tuned. If you change things after seeing the exam, you measure your memory, not your skill.
+3. **Three ways side by side:** plain script, AI alone, the full agent. If the agent does not beat the script, we say so.
+4. **A real shop owner tries the page.** Watch, and do not help. Where they stop is the next thing to repair.
+5. **Only then version 1.0.** A version number is a promise.
 
 ## Checklist for your next project
 
