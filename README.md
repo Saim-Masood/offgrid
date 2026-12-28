@@ -67,4 +67,4 @@ The price list is a CSV file with `id,name,price,terms`.
 
 ## Read more
 
-[How and why it was built](docs/WALKTHROUGH.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Runbook](docs/RUNBOOK.md)
+[What every file is for](docs/PROJECT_GUIDE.md) · [How and why it was built](docs/WALKTHROUGH.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Runbook](docs/RUNBOOK.md)
