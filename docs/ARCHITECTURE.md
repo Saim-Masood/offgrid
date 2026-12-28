@@ -99,6 +99,7 @@ Next: choose_prices.
 | `trace.py` | See what happened | stage 8 | 20 |
 | `inbox.py` | Open PDFs and photos | stage 10 | 58 |
 | `mcp_server.py` | Let other AI apps ask | stage 11 | 26 |
+| `server.py`, `desk/` | The page on this computer | stage 14 | 200, and the page |
 | `case.py`, `cli.py` | One bill's facts; the commands | given | 67, 143 |
 
 If your file is more than 1.5 times longer, stop and ask what you could delete.
@@ -196,6 +197,15 @@ These names and shapes are fixed, because the tests depend on them.
 - **Why:** on 144 shortened practice names, meaning found the right price every time, spelling 126 times, and both together 139. The weaker ranking pulled right answers down.
 - **What I give up:** a second opinion. The names are invented, so a real shop's spelling mistakes may be harder.
 - **What would change my mind:** real bills where meaning misses a name that spelling finds.
+
+### 6. A page on this computer, beside the commands
+
+- **Chose:** `offgrid open` starts a small web server that only this computer can reach, and opens a page in the browser. It uses the same code as `check` and `review`.
+- **Rejected:** a website (bills would leave the shop), a desktop program (a big package to build and update), and a framework such as React (a second language's tools for one page).
+- **Why:** a shop owner will not type commands. The page shows the bill itself with the mistake circled, so the decision is easier to check.
+- **What I give up:** a new door to defend. Any website open in the same browser can try to call it. It needs a secret key for each start, checks the address, and never shows bill text as code.
+- **New package:** three.js 0.188.0 for the 3D bill, as two files inside the program, so it works without internet. The page also works without 3D.
+- **What would change my mind:** a second user in the shop, who needs a login and a real server.
 
 ## What can fail
 

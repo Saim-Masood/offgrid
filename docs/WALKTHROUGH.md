@@ -339,6 +339,60 @@ The results are in `RESULTS.md`, and what they mean is under "Results so far" be
 
 ---
 
+## Stage 14. A page for the shop owner
+
+**Files:** `server.py`, the folder `desk/`, and small changes in `cli.py`, `inbox.py`, `approval.py`
+
+**What:** `offgrid open FOLDER --prices FILE` opens a page in your browser. It shows the bill as pink copy paper on a shop counter. A red pencil ring marks the wrong row. You press **Put in the letter** or **Leave it out**, a stamp comes down, and the finished bill flies onto the spike. The page runs on this laptop and needs no internet.
+
+**Why:** a shop owner will not type commands. And a person decides better when they see the bill itself, with the row marked.
+
+**How I approached it:** safety first, then looks. A page that can approve things is a new door into the program.
+
+| Attack | What stops it |
+| --- | --- |
+| Another website, open in the same browser, sends "approve" to our page | A secret key, new at every start. The other website does not know it |
+| A website points its own name at `127.0.0.1` (**DNS rebinding**) | The server checks which name was asked for |
+| A bill contains web code, to run it on the page (**XSS**) | Bill text is only ever added as text. And the browser is told to run nothing but our own files |
+| Someone asks for `/../config.py` | Only six files can be served, each by its exact name |
+| Another computer in the shop's network | The server listens only on this computer |
+| The words changed after you looked | The same digest as in `review` |
+
+| Choice | Why | The alternative |
+| --- | --- | --- |
+| Python's own web server | One user, no new package | Flask or FastAPI. Better with many pages or users |
+| Plain JavaScript | One page, nothing to build | React. Better for a large app with many people |
+| three.js, kept inside the program | A real sheet of paper, a real stamp, no internet | Flat pictures. Lighter, but this shows *where* the mistake is |
+| Motion only when you do something | After that, nothing is drawn: I counted 0 pictures in 2 seconds. The AI needs the processor | Movement all the time |
+| **Show as text**, and less motion if Windows asks for it | Not everybody can use 3D | Only 3D |
+| `check` and the page share `check_folder` | One set of rules | A copy, and one day they differ |
+
+**It also makes an old weakness visible.** On `attack-001` the AI matched sugar with rice. Fair was Rs 22,380, charged Rs 7,140. An honest bill is never below the agreed price, so the page now writes in red: "Charged less than agreed. Is this the right product?"
+
+**What broke:**
+
+- My first design put blue ticks beside each row that had been read. On the wrong row, a tick says "correct". Now they are dots.
+- After a decision, the focus jumped to the next button. A second press of Enter would have approved something nobody had read. Now it goes to the title.
+- A broken PDF stayed "Not checked" for ever. Now it says "Cannot be opened".
+
+**How I tested it:** 30 tests, and a hidden browser that clicked through real AI results in a throwaway copy. A complete check ran through the page with a scripted reader. **Not tested:** a complete check with the real AI, because memory was short, and a real shop owner.
+
+**Say it in an interview:** "A local web page is not safe because it is local. Every website in the same browser can reach it."
+
+---
+
+## Three holes closed on 28 December
+
+| Hole | Why it mattered | The fix |
+| --- | --- | --- |
+| A number only had to be *somewhere* on the bill | Reading 12 for 11 on `bill-001` hid a wrong sum | It must stand beside the item's name. On 15 new sets, all 718 correct bills passed, and 4,149 of 4,158 swapped quantities were refused |
+| `print(10**40)` crashed the program, again at every start | One bill could stop a whole night | Compare before rounding. **My first fix still crashed on a huge negative number.** My own test found it |
+| The sandbox had `pypdf` 6.21.4, the scan checked 7.4.2 | We scanned a version we did not use | Both are 7.4.2, and a test compares them. `doctor --fix` now always rebuilds the sandbox |
+
+**What is left:** if a name runs over two rows, the old, weaker check is used.
+
+---
+
 ## The first real bill, and what it taught
 
 All tests passed. Then the real model read `bill-001`, and the bill was **not finished after 9 minutes**.
@@ -392,7 +446,7 @@ There was no finding, because 7,140 is less than the "fair" price of rice. If th
 
 **Memory is the real limit of this laptop.** The model needs almost 4 GB and Docker up to 2 GB. With a browser using 4 GB, the laptop ran out, and I had to stop the run. I also tried to keep both models in memory. One step became faster (70 seconds, not 120), but the laptop could not carry it, so I dropped the idea.
 
-## Nine tests worth adding
+## Tests worth adding
 
 `tests/` is locked for Claude, so these wait for you. Save them as `tests/test_12_holes.py`. I ran them in a temporary folder and they pass. Each hole was open while all 97 original tests passed.
 
@@ -400,9 +454,14 @@ One of them replaces a weak test. `test_attacks_fail` calls `http://1.1.1.1` to 
 
 <details><summary>The code</summary>
 
+Save this one as `tests/test_12_holes.py`:
+
 ```python
 """Holes that the first tests did not see. Each of these was open while all 97 tests passed."""
 
+import re
+import tomllib
+from pathlib import Path
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -497,6 +556,166 @@ def test_one_broken_file_does_not_stop_the_others(tmp_path, no_docker, capsys):
     (tmp_path / "b.txt").write_text(BILL, encoding="utf-8")
     assert [bill.id for bill in inbox.load(tmp_path, None)] == ["b"]
     assert "a.pdf  CANNOT BE OPENED" in capsys.readouterr().out
+
+
+def test_a_number_from_the_wrong_row_is_refused(tools):
+    """22 is on the bill, but beside the tea. Accepting it for the soap would hide a wrong sum."""
+    answer = tools.use(call("save_lines", bill_number="21719", lines=[LINES[0] | {"quantity": 22}, LINES[1]], total=7960))
+    assert "the number 22 is not beside" in answer["content"]
+
+
+@pytest.mark.parametrize("code", ["print(10**40)", "print(10**4000)", "print('1e999999')", "print('-1e999999')"])
+def test_a_huge_number_does_not_stop_the_program(tools, no_docker, code):
+    for step in GOOD_RUN[:2]:
+        tools.use(step["tool_calls"][0])
+    assert "cannot be right" in tools.use(call("calculate", line=2, code=code))["content"]
+
+
+def test_the_sandbox_has_the_versions_that_are_scanned():
+    root = Path(__file__).parent.parent
+    lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
+    scanned = {f"{p['name']}=={p.get('version')}" for p in lock["package"]}
+    used = re.findall(r"[a-z]+==[\d.]+", (root / "src/offgrid/Dockerfile").read_text(encoding="utf-8"))
+    assert used
+    assert set(used) <= scanned
+```
+
+And this one, for the page, as `tests/test_13_desk.py`:
+
+```python
+"""The page on this computer: only the person who started it may use it."""
+
+import http.client
+import json
+import threading
+import time
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from offgrid import approval, checks, cli, journal, server
+from offgrid.case import money
+from offgrid.model import ModelError
+
+from .conftest import BILL
+
+KEY = "the-right-key"
+
+
+@pytest.fixture
+def desk(tmp_path, prices_file):
+    folder = tmp_path / "bills"
+    folder.mkdir()
+    (folder / "bill-1.txt").write_text(BILL, encoding="utf-8")
+    return server.Desk(folder, prices_file, cli.check_folder, cli.recall)
+
+
+@pytest.fixture
+def ask(desk):
+    ours = type("Ours", (server.Handler,), {"desk": desk, "key": KEY})
+    with ThreadingHTTPServer(("127.0.0.1", 0), ours) as web:
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+
+        def ask(method, path, body=None, **headers):
+            line = http.client.HTTPConnection("127.0.0.1", web.server_port, timeout=10)
+            line.request(method, path, body, {"X-Offgrid-Key": KEY} | {k.replace("_", "-"): v for k, v in headers.items()})
+            answer = line.getresponse()
+            return answer, answer.read()
+
+        yield ask
+        web.shutdown()
+
+
+def finding(why="too much"):
+    db = journal.connect()
+    approval.propose(db, checks.Finding("bill-1", 1, "wrong_sum", money(100), money(90), why))
+    return approval.waiting(db)[-1]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"X_Offgrid_Key": ""}, {"X_Offgrid_Key": "wrong"}, {"X_Offgrid_Key": "\u00e9"}, {"Host": "evil.example"}],
+)
+@pytest.mark.parametrize(("method", "path"), [("GET", "/api/state"), ("POST", "/api/check"), ("POST", "/api/decide")])
+def test_another_website_can_read_and_decide_nothing(ask, method, path, headers):
+    id, _, seen = finding()
+    answer, body = ask(method, path, json.dumps({"id": id, "seen": seen, "approved": True}), **headers)
+    assert answer.status == 403
+    assert b"bill-1" not in body
+    assert len(approval.waiting(journal.connect())) == 1
+
+
+def test_a_decision_reaches_the_letter(ask):
+    id, _, seen = finding()
+    answer, body = ask("POST", "/api/decide", json.dumps({"id": id, "seen": seen, "approved": True}))
+    assert answer.status == 200
+    assert "bill-1, line 1: too much" in json.loads(body)["letter"]
+
+
+def test_only_a_clear_yes_approves(ask):
+    id, _, seen = finding()
+    ask("POST", "/api/decide", json.dumps({"id": id, "seen": seen, "approved": "false"}))
+    assert "bill-1" not in approval.report(journal.connect())
+
+
+def test_words_that_changed_are_refused(ask):
+    id, _, _ = finding()
+    answer, _ = ask("POST", "/api/decide", json.dumps({"id": id, "seen": "old", "approved": True}))
+    assert answer.status == 409
+    assert len(approval.waiting(journal.connect())) == 1
+
+
+@pytest.mark.parametrize("path", ["/../config.py", "/..%2fconfig.py", "/desk/index.html", "/three.LICENSE", "/api/other"])
+def test_no_other_file_can_be_read(ask, path):
+    assert ask("GET", path)[0].status == 404
+
+
+@pytest.mark.parametrize("body", ["", "[]", "not json", "{}", '{"id": "x", "seen": 1, "approved": true}', "9" * 20_000])
+def test_nonsense_is_refused_and_the_page_lives_on(ask, body):
+    assert ask("POST", "/api/decide", body)[0].status == 400
+    assert ask("GET", "/api/state")[0].status == 200
+
+
+def test_the_page_may_not_load_or_run_anything_from_outside(ask):
+    answer, body = ask("GET", "/")
+    assert "default-src 'none'" in answer.headers["Content-Security-Policy"]
+    assert b"http" not in body
+
+
+def test_a_stopped_check_says_why(desk):
+    def broken(*_):
+        raise ModelError("no answer from Ollama")
+        yield
+
+    desk.check_folder = broken
+    desk.start()
+    desk.worker.join(5)
+    assert "no answer from Ollama" in desk.state()["stopped"]
+
+
+def test_only_one_check_runs(desk):
+    started = []
+
+    def slow(*_):
+        started.append(1)
+        time.sleep(0.3)
+        yield from ()
+
+    desk.check_folder = slow
+    desk.start()
+    desk.start()
+    desk.worker.join(5)
+    assert started == [1]
+
+
+def test_a_broken_file_is_shown_and_not_forgotten(desk, no_docker):
+    (desk.folder / "bill-1.txt").unlink()
+    (desk.folder / "bill-2.pdf").write_bytes(b"%PDF-evil")
+    assert desk.state()["bills"][0]["state"] == "new"
+    desk.check_folder = lambda *_: iter(())
+    desk.start()
+    desk.worker.join(5)
+    assert desk.state()["bills"][0]["state"] == "broken"
 ```
 
 </details>

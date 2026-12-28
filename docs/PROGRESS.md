@@ -20,12 +20,14 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 | 10 Photos | Thu 21 Jan | | Built. Works in real Docker up to 108 MP. No real bill photographed yet |
 | 11 MCP | Fri 22 Jan | | Built. Not connected to Claude Code yet |
 | 12 Pipeline | Sun 24 Jan | | All three jobs pass on GitHub, and refused a test attack (pull request 1). `build-offgrid` is protected since 27 Dec: no merge unless all three pass |
+| 14 The page | | | Built 28 Dec. Not tried with the real AI running, or by a shop owner |
 | 13 Deploy | Sun 31 Jan | | Release file, runbook, page, README written. No release |
 
 ## Decisions made on the way
 
 - 27 Dec 2026: Claude writes the code and explains it in `WALKTHROUGH.md`. Before, you were to write it
 - 27 Dec 2026: show every match (note 4), and search by meaning alone (note 5)
+- 28 Dec 2026: a page on this computer (note 6), with three.js inside the program
 - 27 Dec 2026: one Ollama model in memory. Two did not fit next to a browser
 
 ## Known problems
@@ -33,10 +35,8 @@ Claude reads this at the start of every session, and `/finish` updates it. Keep 
 - The model sometimes picks a wrong product (sugar became rice). Only the match list shows it
 - About 5.5 minutes a bill, the target is 5
 - `print(1)` passes as a fair price. "Bill sent again" knows only one folder
-- The sandbox has `pypdf` 6.21.4, but the tests and the scan use 7.4.2. They should be the same
-- `print(10**40)` crashes `calculate`, again at every start (found on the branch `explain-the-code`)
-- `misread` checks that a number is somewhere on the bill, not on the right line. Reading 12 for 11 on `bill-001` hides its mistake
-- Nine extra tests are in `WALKTHROUGH.md`. You must copy them into `tests/`
+- Two extra test files are in `WALKTHROUGH.md`. You must copy them into `tests/`
+- The sandbox on this laptop is still the old one. Run `offgrid doctor --fix` with Docker open
 
 ## What I still find hard
 

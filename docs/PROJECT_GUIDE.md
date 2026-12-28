@@ -42,7 +42,7 @@ offgrid/
 ├── pyproject.toml         P   the project's identity and settings
 ├── uv.lock                P T the exact version of every package
 ├── .gitignore             P   what must never be uploaded
-├── src/offgrid/           P   the program, 14 files and a Dockerfile
+├── src/offgrid/           P   the program: 15 files, a Dockerfile, and the page in desk/
 ├── tests/                 P   97 tests
 ├── .github/workflows/     P   the robot that checks every change
 ├── docs/                  P   design, security, results, runbook
@@ -74,10 +74,11 @@ offgrid/
 
 | Folder | What it does | What it contains | How its parts work together |
 | --- | --- | --- | --- |
-| `src/offgrid/` | Checks bills | 14 Python files, `Dockerfile` | `cli.py` starts everything, the others each do one job |
+| `src/offgrid/` | Checks bills | 15 Python files, `Dockerfile` | `cli.py` starts everything, the others each do one job |
+| `src/offgrid/desk/` | The page a shop owner sees | 1 HTML file, 1 style file, 2 scripts of ours, three.js | `desk.js` asks `server.py` what is known and fills the page, `counter.js` moves the 3D bill |
 | `tests/` | Proves the promises | 11 test files, `conftest.py` | `pytest` runs each `test_` function in its own empty folder |
 | `evals/` | Measures how good the AI is | 5 Python files | `make_bills.py` plants mistakes, `run.py` checks the bills, `score.py` counts |
-| `docs/` | Remembers why | 8 pages, a picture, 14 stage files | You read the page that fits your question |
+| `docs/` | Remembers why | 8 pages, 2 pictures, 14 stage files | You read the page that fits your question |
 | `.github/workflows/` | Checks every change | 2 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag starts both |
 | `.claude/` | Sets up Claude Code | Settings, 2 commands | Claude reads it when a session starts |
 | `site/` | Shows the project to the public | 1 web page | Opens in any browser, nothing to build |
@@ -277,7 +278,7 @@ line 1  wrong_sum      charged 3840   should be 3740    11 x 340 is 3740
 line 2  not_delivered  charged 15120  should be 14490   billed 48, received 46
 ```
 
-> **A limit you should know.** `misread` asks "is this number somewhere on the bill?", not "is it on this line?". I tried it: if the AI reads 12 instead of 11 on line 1, it passes, because 12 stands on another line. Then 12 x 340 is 4,080, the bill's 3,840 looks fair, and **the mistake is hidden**. Not fixed.
+> **A hole I found while writing this, now closed.** `misread` used to ask only "is this number somewhere on the bill?". Reading 12 instead of 11 on line 1 passed, because 12 stands on another line, and the mistake was hidden. Now `places` finds the rows that belong to each item, and the number must stand there.
 
 #### `approval.py`: a person decides
 
@@ -345,6 +346,30 @@ So you approve exact words, and nobody can change them behind you.
 
 **The logic:** check that the model is on this computer, start, and answer the two questions with functions from `prices.py` and `approval.py`.
 
+#### `server.py`: the page's other half
+
+**What it does:** a small web server that only this computer can reach. It gives the page what is known, and takes your decisions.
+
+**What it contains:** `FILES` (the only files it gives out), `POLICY` (orders to the browser: run nothing from outside), `Desk` (the bills and the one running check), `Handler` (answers each request), `serve` (starts it all).
+
+**The logic of one request**
+
+1. Is it one of six page files? Send it. There is nothing private in them.
+2. Everything else needs the secret key and the right address. If not: refused.
+3. `/api/state`: read the journal, and send the bills, the problems and the letter.
+4. `/api/check`: start the check in a second worker, but never two at once.
+5. `/api/decide`: call `approval.decide`, with the fingerprint of what you saw.
+
+#### `desk/`: the page itself
+
+| File | What it does | The logic |
+| --- | --- | --- |
+| `index.html` | The parts of the page: top bar, bill, list, decision, letter | Only structure, no rules |
+| `desk.css` | Colours, sizes, the phone layout | Under 860 pixels, the parts stand below each other |
+| `desk.js` | Asks the server, fills the page, sends your decision | While a check runs, it asks every 3 seconds. Bill text is added only as text, never as code |
+| `counter.js` | The 3D counter: paper, ring, stamp, spike | Prints the bill on a sheet, moves it, and stops drawing when nothing moves |
+| `three.module.js`, `three.core.js` | three.js 0.188.0, a library for 3D. Not ours, not changed | `three.LICENSE` allows us to include it |
+
 #### `cli.py`: the commands you type
 
 **What it does:** connects all the other files. **CLI** means command line interface.
@@ -353,12 +378,13 @@ So you approve exact words, and nobody can change them behind you.
 | --- | --- |
 | `offgrid doctor --fix` | Asks Ollama and Docker what is missing, and installs it |
 | `offgrid check FOLDER --prices FILE` | Opens the bills, lets the AI work, runs the checks, prints every match, fills the waiting list |
+| `offgrid open FOLDER --prices FILE` | Opens the page in your browser |
 | `offgrid watch BILL --prices FILE` | The same for one bill, showing every step. It is not saved, so it cannot continue after a stop |
 | `offgrid review` | Shows each problem, asks y or n, writes `work/report.md` |
 | `offgrid trace RUN` | Shows what happened in one run |
 | `offgrid speed` | Measures tokens a second |
 
-**The logic of `main`:** read what you typed, run `check_private`, then call the right function. **The most important helper is `check_bill`:** make an empty case, look in the journal for earlier steps, and start the loop. `matches` prints each line beside the price it was compared with, because a wrong match gives no other sign. `missing` finds out what `doctor` must install.
+**The logic of `main`:** read what you typed, run `check_private`, then call the right function. **The most important helper is `check_bill`:** make an empty case, look in the journal for earlier steps (`recall`), and start the loop. `check_folder` does this for all bills, for `check` and for the page. `matches` prints each line beside the price it was compared with, because a wrong match gives no other sign. `missing` finds out what `doctor` must install.
 
 #### `Dockerfile` and `__init__.py`
 
@@ -419,7 +445,7 @@ So you approve exact words, and nobody can change them behind you.
 | `RUNBOOK.md` | It is 9 in the evening and something is broken. What do I do? |
 | `PROGRESS.md` | Where are we now? |
 | `BUILD_GUIDE.md` | The first way of working, where **you** typed the code |
-| `pipeline-refused.png` | The picture in the README |
+| `pipeline-refused.png`, `desk.png` | The pictures in the README |
 
 **The 14 files in `docs/stages/`** all have the same shape: what you have at the end, the idea, the steps, "done when", and interview questions.
 
@@ -514,7 +540,7 @@ Users never get these. **I removed it:** no `pytest`, no `ruff`, and the program
 
 `pillow` (photos) and `pypdf` (PDFs) are a special case. The program uses them **inside the container**, where the `Dockerfile` installs them. They are here because the tests run without a container.
 
-> **A weak point I found while writing this.** The container has `pypdf` 6.21.4. The tests and the security scan use 7.4.2, from `uv.lock`. So **the version that opens strangers' PDFs is not the version we scan.** Not fixed yet: the two should be the same.
+> **A weak point I found while writing this, now closed.** The container had `pypdf` 6.21.4, while the tests and the security scan used 7.4.2. So the version that opened strangers' PDFs was not the version we scanned. Both are 7.4.2 now.
 
 ### How to pack it
 
@@ -768,7 +794,8 @@ The clever design was worse than one of its halves. We deleted code and got a be
 
 | We use | Why | Alternatives | They are better when | Proof |
 | --- | --- | --- | --- | --- |
-| **Commands you type** | Little code, easy to test | A web page, a desktop app | **For a real shop owner, probably.** Few will type commands | Reasoned, and a real weakness |
+| **A page on this laptop, and commands** | A shop owner sees the bill and presses a button. Commands stay for testing | A website, a desktop app | A website: many shops, and data that may leave. A desktop app: when a browser is not allowed | Tested against attacks. Not yet with a shop owner |
+| **three.js, plain JavaScript** | Shows where the mistake is, works offline, nothing to build | React, flat pictures | React: many pages and people. Flat pictures: very old computers | Tested: draws nothing while idle |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
 | **One plain HTML page** | Nothing to build or update | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |

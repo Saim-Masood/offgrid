@@ -3,19 +3,23 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import approval, checks, config, inbox, journal, loop, prices, trace
+from . import approval, checks, config, inbox, journal, loop, prices, server, trace
 from .case import Case
 from .model import ModelError, Ollama, ask
 from .tools import SPECS, Tools
 
 
+def recall(bill, agreed, db):
+    """What the journal knows about this bill. Asks no model."""
+    case, first = Case(bill), loop.opening(bill)
+    # The tool descriptions are part of the prompt too. Without them, a better one would reuse old answers.
+    log = journal.Journal(db, journal.run_id([*first, *SPECS], agreed), case)
+    return case, log, log.load(), first
+
+
 def check_bill(bill, price_list, model, db):
     """Check one bill, or carry on from where a crash stopped it."""
-    case = Case(bill)
-    first = loop.opening(bill)
-    # The tool descriptions are part of the prompt too. Without them, a better one would reuse old answers.
-    log = journal.Journal(db, journal.run_id([*first, *SPECS], price_list.prices), case)
-    messages = log.load()
+    case, log, messages, first = recall(bill, price_list.prices, db)
     if not messages:
         messages = first
         log.save(first, kind="start")
@@ -60,24 +64,30 @@ def matches(case, price_by_id):
     return rows
 
 
-def check(args):
-    model, db = Ollama(), journal.connect()
-    price_list = prices.PriceList(prices.load(args.prices), model)
-    cases = []
-    for bill in inbox.load(args.folder, model):
+def check_folder(folder, price_file, db):
+    """Check every bill and put the problems on the waiting list. Gives each result as soon as it is known."""
+    model, cases = Ollama(), []
+    price_list = prices.PriceList(prices.load(price_file), model)
+    for bill in inbox.load(folder, model):
         case, run = check_bill(bill, price_list, model, db)
         found = checks.findings(case, price_list.by_id) if case.done else []
+        for finding in found:
+            approval.propose(db, finding)
+        cases.append(case)
+        yield case, run, found, price_list.by_id
+    for finding in checks.repeated_bills(cases):
+        approval.propose(db, finding)
+
+
+def check(args):
+    for case, run, found, by_id in check_folder(args.folder, args.prices, journal.connect()):
+        bill = case.bill
         note = f"{len(found)} problems" if case.done else "NOT FINISHED, check it yourself"
         if bill.from_photo:
             note += ", read from a photo, so compare it with the paper"
         print(f"{bill.id}  run {run}  {note}")
         if case.done:
-            print("\n".join(matches(case, price_list.by_id)))
-        for finding in found:
-            approval.propose(db, finding)
-        cases.append(case)
-    for finding in checks.repeated_bills(cases):
-        approval.propose(db, finding)
+            print("\n".join(matches(case, by_id)))
     print("Next: offgrid review")
 
 
@@ -94,6 +104,10 @@ def review(args):
     print(f"\nWrote {path}")
 
 
+def open_desk(args):
+    server.serve(args.folder, args.prices, check_folder, recall)
+
+
 def show_trace(args):
     print(trace.timeline(journal.connect(), args.run))
 
@@ -105,8 +119,8 @@ def speed(args):
     print(f"{config.MODEL}: {reply.tokens_written / reply.seconds:.1f} tokens a second")
 
 
-def missing():
-    """The commands that would fix what is not set up yet."""
+def missing(rebuild=False):
+    """The commands that would fix what is not set up yet. Rebuild also replaces an old sandbox."""
     commands = []
     try:
         installed = {m["model"].removesuffix(":latest") for m in ask("/api/tags")["models"]}
@@ -120,13 +134,13 @@ def missing():
         raise SystemExit("Start Docker Desktop first.")
     # Really start it. When Docker Desktop sleeps to save energy, "image inspect" says the image is missing.
     try_it = [docker, "run", "--rm", "--network=none", "--pull=never", config.SANDBOX_IMAGE, "true"]
-    if subprocess.run(try_it, capture_output=True).returncode:  # noqa: S603
+    if rebuild or subprocess.run(try_it, capture_output=True).returncode:  # noqa: S603
         commands.append(["docker", "build", "-t", config.SANDBOX_IMAGE, str(Path(__file__).parent)])
     return commands
 
 
 def doctor(args):
-    for command in missing():
+    for command in missing(rebuild=args.fix):
         print(("RUN  " if args.fix else "FIX  ") + " ".join(command))
         if args.fix:
             subprocess.run(command, check=True)  # noqa: S603
@@ -146,10 +160,11 @@ def main():
     p.add_argument("bill", type=Path)
     p.add_argument("--prices", type=Path, required=True)
     p.set_defaults(action=watch)
-    p = commands.add_parser("check")
-    p.add_argument("folder", type=Path)
-    p.add_argument("--prices", type=Path, required=True)
-    p.set_defaults(action=check)
+    for name, action in (("check", check), ("open", open_desk)):
+        p = commands.add_parser(name)
+        p.add_argument("folder", type=Path)
+        p.add_argument("--prices", type=Path, required=True)
+        p.set_defaults(action=action)
     p = commands.add_parser("trace")
     p.add_argument("run")
     p.set_defaults(action=show_trace)

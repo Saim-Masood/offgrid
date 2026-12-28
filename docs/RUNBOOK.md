@@ -6,12 +6,13 @@ For the person who has Offgrid when nobody can help. One page.
 
 ```powershell
 $env:OFFGRID_WORK="private/work"
-offgrid check private/bills --prices private/prices.csv
-offgrid review
+offgrid open private/bills --prices private/prices.csv
 ```
 
-1. Read the `line 1 ... -> ...` rows. Is each item matched to the **right product**? Offgrid cannot notice a wrong match. You can.
-2. In `review`, press y, n, or Enter to decide later. The letter is `private/work/report.md`.
+The page opens in your browser. Press **Check**, then decide about each problem. Leave the PowerShell window open. The same without the page: `offgrid check` with the same words, then `offgrid review`.
+
+1. Read the list of products. Is each item matched to the **right product**? Offgrid cannot notice a wrong match. You can.
+2. Red words, "Charged less than agreed", are a sign of a wrong product. The letter is `private/work/report.md`.
 
 Check anything marked `NOT FINISHED` by hand.
 
@@ -20,7 +21,7 @@ Check anything marked `NOT FINISHED` by hand.
 | Job | Command |
 | --- | --- |
 | Install | `uv tool install git+https://github.com/Saim-Masood/offgrid`, then `offgrid doctor --fix` |
-| Update | `uv tool upgrade offgrid` |
+| Update | `uv tool upgrade offgrid`, then `offgrid doctor --fix` to renew the sandbox |
 | Go back | `uv tool install --force git+https://github.com/Saim-Masood/offgrid@v1.0.0` |
 | Back up | Copy the `private` folder to a USB stick. It also holds your decisions |
 

@@ -179,10 +179,11 @@ class Tools:
             ) from error
         if not printed.strip():
             raise ToolError("the code printed nothing. Put print( ) around the sum")
-        fair = round(money(printed.decode()), 2)
+        fair, full = money(printed.decode()), quantity * price.price
         # A bill could trick the model into a huge "fair" total, and the overcharge would vanish.
-        if not 0 < fair <= quantity * price.price:
-            raise ToolError(f"{fair} cannot be right: the full price is {quantity * price.price}")
+        # Compare first: round() crashes on a number such as 10**40, and again after every restart.
+        if not -1 < fair < full + 1 or not 0 < (fair := round(fair, 2)) <= full:
+            raise ToolError(f"that total cannot be right: the full price is {full}")
         self.case.worked[line] = fair
         return f"Line {line} should cost {money(fair)}. {self.next_step()}"
 

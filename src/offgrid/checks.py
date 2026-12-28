@@ -22,22 +22,33 @@ def numbers_in(text):
     return {money(n) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
-def misread(text, lines):
-    """What the model claims to have read, but the bill does not say.
+def places(text, lines):
+    """For each line, the parts of the bill it can stand on: a list of (first row, row after the last).
 
-    For each line, a name that is not in the bill's text is a problem ("line 1: ... is not on the bill").
-    So is a quantity, unit price or total that is not in numbers_in(text). Return them as a list.
+    A part starts at a row with the line's name, and ends before the next row that names any item.
+    The list is empty if no single row holds the name.
     """
-    on_bill, words, problems = numbers_in(text), plain(text), []
-    for n, line in enumerate(lines, 1):
-        name = plain(line.name)
+    rows, names = [plain(row) for row in text.splitlines()], [plain(line.name) for line in lines]
+    starts = [i for i, row in enumerate(rows) if any(name and name in row for name in names)]
+    parts = list(zip(starts, [*starts, len(rows)][1:], strict=True))
+    return [[(start, end) for start, end in parts if name and name in rows[start]] for name in names]
+
+
+def misread(text, lines):
+    """What the model claims to have read, but the bill does not say. Returns a list of problems.
+
+    A name must be on the bill. The quantity, unit price and total must stand beside that name: a number
+    from another line would hide a mistake. If a name runs over two rows, anywhere on the bill is enough.
+    """
+    on_bill, words, rows, problems = numbers_in(text), plain(text), text.splitlines(), []
+    for n, (line, parts) in enumerate(zip(lines, places(text, lines), strict=True), 1):
+        name, numbers = plain(line.name), (line.quantity, line.unit_price, line.line_total)
         if not name or name not in words:
             problems.append(f"line {n}: {line.name!r} is not on the bill")
-        problems += [
-            f"line {n}: the number {number} is not on the bill"
-            for number in (line.quantity, line.unit_price, line.line_total)
-            if number not in on_bill
-        ]
+        near = [numbers_in("\n".join(rows[start:end])) for start, end in parts] or [on_bill]
+        for number in min(([x for x in numbers if x not in part] for part in near), key=len):
+            where = f"beside {line.name!r}" if number in on_bill else "on the bill"
+            problems.append(f"line {n}: the number {number} is not {where}")
     return problems
 
 
