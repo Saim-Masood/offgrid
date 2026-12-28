@@ -1,12 +1,13 @@
 # Project guide: what every file is for, and how to start your own
 
-This page answers five questions:
+This page answers six questions:
 
 1. [What are all these files, and what is the logic inside?](#3-every-folder-and-file-what-it-does-what-is-inside-and-its-logic)
 2. [What is `pyproject.toml`?](#4-pyprojecttoml-line-by-line)
 3. [How do I start a project well?](#5-start-a-project-from-an-empty-folder)
 4. [How do I know which files and parts I need?](#6-which-files-do-i-need)
 5. [What else could we have used?](#8-every-choice-so-far-and-the-alternatives)
+6. [What did we do so far, and what was the thinking behind it?](#10-the-story-so-far-and-the-thinking-behind-it)
 
 How each stage was *built* is in [WALKTHROUGH.md](WALKTHROUGH.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -42,7 +43,7 @@ offgrid/
 ├── pyproject.toml         P   the project's identity and settings
 ├── uv.lock                P T the exact version of every package
 ├── .gitignore             P   what must never be uploaded
-├── src/offgrid/           P   the program: 15 files, a Dockerfile, and the page in desk/
+├── src/offgrid/           P   the program: 15 files, a Dockerfile, the page in desk/, bills to try in samples/
 ├── tests/                 P   97 tests
 ├── .github/workflows/     P   the robot that checks every change
 ├── docs/                  P   design, security, results, runbook
@@ -75,13 +76,14 @@ offgrid/
 | Folder | What it does | What it contains | How its parts work together |
 | --- | --- | --- | --- |
 | `src/offgrid/` | Checks bills | 15 Python files, `Dockerfile` | `cli.py` starts everything, the others each do one job |
-| `src/offgrid/desk/` | The page a shop owner sees | 1 HTML file, 1 style file, 2 scripts of ours, three.js | `desk.js` asks `server.py` what is known and fills the page, `counter.js` moves the 3D bill |
+| `src/offgrid/desk/` | The page a shop owner sees | 1 HTML file, 2 style files, 3 scripts of ours, three.js | `desk.js` asks `server.py` what is known and fills the page, `counter.js` moves the 3D bill, `thinking.js` tells the steps |
+| `src/offgrid/samples/` | Lets you try Offgrid without a bill of your own | A price list, and three bills: text, PDF, photo | `offgrid open` without a folder copies the bills to `work/try/bills` |
 | `tests/` | Proves the promises | 11 test files, `conftest.py` | `pytest` runs each `test_` function in its own empty folder |
 | `evals/` | Measures how good the AI is | 5 Python files | `make_bills.py` plants mistakes, `run.py` checks the bills, `score.py` counts |
-| `docs/` | Remembers why | 8 pages, 2 pictures, 14 stage files | You read the page that fits your question |
-| `.github/workflows/` | Checks every change | 2 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag starts both |
+| `docs/` | Remembers why | 8 pages, 3 pictures, 14 stage files | You read the page that fits your question |
+| `.github/workflows/` | Checks every change | 3 recipes for GitHub's robot | A push starts `pipeline.yml`, a version tag also starts `release.yml`, a merge that changes `site/` starts `pages.yml` |
 | `.claude/` | Sets up Claude Code | Settings, 2 commands | Claude reads it when a session starts |
-| `site/` | Shows the project to the public | 1 web page | Opens in any browser, nothing to build |
+| `site/` | Shows the project to the public | See the table below | `page.js` gives a file to a reader, `bill.js` checks the sums, `thinking.js` shows the steps. Nothing to build |
 | `data/` | Bills to practise on | `practice/` (10 bills), `test/` (100 bills) | Each set has bills, prices and the right answers |
 | `work/` | Remembers what happened | The database, the letter, saved vectors | The program makes and fills it |
 | `private/` | Will hold real bills | Nothing yet | Only you may open it |
@@ -199,9 +201,10 @@ cli.py ─> inbox.py ─> loop.py <─> model.py          (the AI reads)
 | Name | What it does |
 | --- | --- |
 | `Price`, `load` | One agreed price, and reading the CSV file |
-| `by_meaning` | Sorts prices by how near their meaning is |
+| `closeness` | How near two meanings are, as one number. 1 is the same |
+| `by_meaning` | Sorts prices by that number |
 | `pieces`, `by_spelling` | Sorts by shared groups of three letters. Now used only by the plain script and the measurement |
-| `PriceList` | The whole list, with a `search` |
+| `PriceList` | The whole list. `scored` gives the best three with their numbers, `search` the same without them |
 
 **The logic of `search`**
 
@@ -318,7 +321,7 @@ So you approve exact words, and nobody can change them behind you.
 
 **What it does:** shows one run, step by step, with the time. It only reads, so it can break nothing.
 
-**What it contains:** `describe` (one message in one line) and `timeline` (the whole run).
+**What it contains:** `describe` (one message in one line), `timeline` (the whole run, for the command) and `steps` (the whole run, for the page).
 
 **The logic:** read the saved steps in order, print one line for each message, add the seconds and tokens after each AI step, and end with the total time.
 
@@ -326,7 +329,7 @@ So you approve exact words, and nobody can change them behind you.
 
 **What it does:** turns a text file, PDF or photo into a `Bill`.
 
-**What it contains:** `READ_PDF` and `CLEAN_PHOTO` (two small programs that run *inside* the sandbox), `read_text`, `read_received`, `open_bill`, `load`.
+**What it contains:** `READ_PDF` and `CLEAN_PHOTO` (two small programs that run *inside* the sandbox), `read_text`, `read_received`, `open_bill`, `load`, and `put` (saves a file that came through the page).
 
 **The logic of `read_text`**
 
@@ -334,7 +337,9 @@ So you approve exact words, and nobody can change them behind you.
 2. Seen this exact file before? Use the text we kept, because reading a photo is slow.
 3. A PDF? Take the text out, in the sandbox.
 4. A photo? Turn and shrink it in the sandbox, which also removes hidden details such as the location. Then the AI reads it.
-5. Keep the text for next time.
+5. Keep the text for next time, and return what was kept. (Why not the first text? See story 9.)
+
+**The logic of `put`:** a stranger chose the name of this file. So keep only letters, digits, spaces, `-` and `_`. Accept five kinds of file. Never write over a bill: add a number. It only saves. Opening is the sandbox's job.
 
 `read_received` reads what the shop counted, from `bill-001.received.csv`. `load` goes through the whole folder. A broken file is reported, and the others go on.
 
@@ -354,11 +359,13 @@ So you approve exact words, and nobody can change them behind you.
 
 **The logic of one request**
 
-1. Is it one of six page files? Send it. There is nothing private in them.
+1. Is it one of eight page files? Send it. There is nothing private in them.
 2. Everything else needs the secret key and the right address. If not: refused.
 3. `/api/state`: read the journal, and send the bills, the problems and the letter.
-4. `/api/check`: start the check in a second worker, but never two at once.
-5. `/api/decide`: call `approval.decide`, with the fingerprint of what you saw.
+4. `/api/add`: at most 25 MB, then `inbox.put` saves it.
+5. `/api/check`: check one bill or all in a second worker, but never two checks at once.
+6. `/api/story`: every step of one bill, how near each product was, and the sums. The function `explain` collects them.
+7. `/api/decide`: call `approval.decide`, with the fingerprint of what you saw.
 
 #### `desk/`: the page itself
 
@@ -367,6 +374,7 @@ So you approve exact words, and nobody can change them behind you.
 | `index.html` | The parts of the page: top bar, bill, list, decision, letter | Only structure, no rules |
 | `desk.css` | Colours, sizes, the phone layout | Under 860 pixels, the parts stand below each other |
 | `desk.js` | Asks the server, fills the page, sends your decision | While a check runs, it asks every 3 seconds. Bill text is added only as text, never as code |
+| `thinking.js`, `thinking.css` | **What it did**: each step in plain words, with the scores as bars | `parts` turns the saved steps into sentences, `draw` shows them, `play` shows them one by one. Also used by the public page |
 | `counter.js` | The 3D counter: paper, ring, stamp, spike | Prints the bill on a sheet, moves it, and stops drawing when nothing moves |
 | `three.module.js`, `three.core.js` | three.js 0.188.0, a library for 3D. Not ours, not changed | `three.LICENSE` allows us to include it |
 
@@ -378,7 +386,8 @@ So you approve exact words, and nobody can change them behind you.
 | --- | --- |
 | `offgrid doctor --fix` | Asks Ollama and Docker what is missing, and installs it |
 | `offgrid check FOLDER --prices FILE` | Opens the bills, lets the AI work, runs the checks, prints every match, fills the waiting list |
-| `offgrid open FOLDER --prices FILE` | Opens the page in your browser |
+| `offgrid open` | Opens the page with three sample bills. Its decisions stay in `work/try` |
+| `offgrid open FOLDER --prices FILE` | Opens the page with your own bills |
 | `offgrid watch BILL --prices FILE` | The same for one bill, showing every step. It is not saved, so it cannot continue after a stop |
 | `offgrid review` | Shows each problem, asks y or n, writes `work/report.md` |
 | `offgrid trace RUN` | Shows what happened in one run |
@@ -433,6 +442,21 @@ So you approve exact words, and nobody can change them behind you.
 
 **Why a random generator gives the same bills every time:** it starts from a fixed **seed** (a start number). Practice uses 1, and test uses 2.
 
+### `site/`: the public page
+
+| File | What it does | The logic |
+| --- | --- | --- |
+| `index.html` | The text, the drawings, and the rule "connect to no other website" | The drawings are **SVG**: shapes written as text, sharp at every size |
+| `page.css` | Colours, sizes, the phone layout | On a phone, the item's name gets its own row |
+| `page.js` | Takes a file, picks the right reader, fills the table, draws the red ring | `open` reads, `fill` makes the table, `judge` shows the result again after every correction, `ask` shows a close-up of a doubtful row |
+| `bill.js` | Finds the lines and checks the sums. Knows nothing about the page, so it can be tested alone | `read`: of three numbers, which two multiplied come nearest to the third? `judge`: sums, total, same line twice. For photos, `readTwice` compares two readings and lets the sums choose |
+| `readers/` | Tesseract.js (photos) and pdf.js (PDFs), with their licences. Not ours, not changed | Loaded only when somebody adds a file. After that they work without internet |
+| `samples/` | A printed receipt, a handwritten one and a PDF to try, each with one mistake | Invented names |
+| `runs.js` | Two real checks by the installed program, recorded on 27 December | Played by `thinking.js` |
+| `thinking.js`, `thinking.css` | Copies from `src/offgrid/desk/` | A test compares them with the originals |
+
+To see it as a website: `uv run python -m http.server -d site`, then open `http://localhost:8000`.
+
 ### `docs/`: the memory
 
 | File | Question it answers |
@@ -445,7 +469,7 @@ So you approve exact words, and nobody can change them behind you.
 | `RUNBOOK.md` | It is 9 in the evening and something is broken. What do I do? |
 | `PROGRESS.md` | Where are we now? |
 | `BUILD_GUIDE.md` | The first way of working, where **you** typed the code |
-| `pipeline-refused.png`, `desk.png` | The pictures in the README |
+| `pipeline-refused.png`, `desk.png`, `steps.png` | The pictures in the README |
 
 **The 14 files in `docs/stages/`** all have the same shape: what you have at the end, the idea, the steps, "done when", and interview questions.
 
@@ -473,6 +497,7 @@ So you approve exact words, and nobody can change them behind you.
 | File | What it does |
 | --- | --- |
 | `.github/workflows/pipeline.yml` | Runs on every push, as three jobs side by side. **test:** style check, build the container, run all tests. **scan:** look for secrets in every old commit, for known holes in packages, and for unsafe settings in the workflows. **install:** build the program and install it like a stranger would |
+| `.github/workflows/pages.yml` | Puts `site/` online after a merge into `build-offgrid`. May write pages, and nothing else |
 | `.github/workflows/release.yml` | Runs on a version tag such as `v1.0.0`: test again, build the wheel, publish it on GitHub. Never used so far |
 | `.claude/settings.json` | Starts in plan mode, and locks `tests/` and `private/` for Claude |
 | `.claude/skills/stage/SKILL.md` | Your command `/stage 3`. Still from the first way of working: it tells Claude not to write the code |
@@ -486,7 +511,7 @@ A leading dot means "for tools". Many programs hide such files.
 | Folder | What is in it | Can you delete it? |
 | --- | --- | --- |
 | `data/practice/`, `data/test/` | `bills/bill-001.txt` (the bill), `bill-001.received.csv` (what the shop counted), `prices.csv`, `answers.json` | Yes: `uv run python evals/make_bills.py` makes them again |
-| `work/` | `offgrid.db` (journal and decisions), saved vectors, results | **No.** Your decisions are in it |
+| `work/` | `offgrid.db` (journal and decisions), saved vectors, results, and two helpers for the long run ([part 10](#8-waiting-for-memory-28-december)) | **No.** Your decisions are in it |
 | `private/` | Real bills, later | **No.** Nothing can make them again |
 | `.venv/` | A **virtual environment**: packages for this project only, so two projects can use different versions | Yes: `uv sync` |
 
@@ -796,9 +821,11 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | --- | --- | --- | --- | --- |
 | **A page on this laptop, and commands** | A shop owner sees the bill and presses a button. Commands stay for testing | A website, a desktop app | A website: many shops, and data that may leave. A desktop app: when a browser is not allowed | Tested against attacks. Not yet with a shop owner |
 | **three.js, plain JavaScript** | Shows where the mistake is, works offline, nothing to build | React, flat pictures | React: many pages and people. Flat pictures: very old computers | Tested: draws nothing while idle |
+| **Showing the steps from the journal** | They are facts, and they were saved already | The AI's private thinking, or its words as they arrive | A fast computer. Thinking costs minutes a step here | Tested with a scripted reader and two real recordings |
 | **`argparse`** | Comes with Python | Typer, Click | Many commands with many options | Reasoned |
 | **MCP** | One standard plug for AI apps | A web API | Ordinary programs want to connect | Reasoned |
-| **One plain HTML page** | Nothing to build or update | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
+| **Reading a visitor's bill in their browser** (Tesseract.js, pdf.js) | The bill never leaves, nothing to pay | Upload to a server, a paid reading service | Very untidy handwriting, if people agree to send it | Measured: digits by real people are not read, a person types them |
+| **One plain HTML page that plays recorded checks** | Nothing to build or update, no visitor's bill to protect | Astro, Next.js, MkDocs | Many pages, or a blog | Reasoned |
 
 **Count the last column.** Only two choices have measurements. That is normal in a young project, but the choice of the model matters most and was never compared. If someone asks what you would do next, that is a strong answer.
 
@@ -816,6 +843,215 @@ The clever design was worse than one of its halves. We deleted code and got a be
 | Passwords or real data in Git | `.gitignore` before the first commit |
 | `except Exception: pass` | Catch the exact error, and let the others be loud |
 | Changing settings nobody understands | Remove one and look what breaks |
+
+## 10. The story so far, and the thinking behind it
+
+This part grows. Every piece of work gets the same five lines: the **situation**, the **intuition** (an everyday comparison), **what I did**, **what happened**, and the **lesson**. The newest is at the end.
+
+### The map: where each piece fits
+
+```text
+make it work          make it safe             prove it              ship it
+model, loop,    ->    sandbox, checks,   ->    crash test,     ->    photos, pipeline,
+tools                 approval                 trace, evals          the page
+ done                  done                     HALF DONE              done, not released
+```
+
+**Why this order?** You cannot make something safe before it exists. You should not measure it before it is safe. And you should not give it to people before you measured it. We are now paying for one shortcut: the measuring is late, because the model needs more memory than the laptop has free.
+
+### 1. The agent itself (27 December)
+
+- **Situation:** a small AI is good at reading messy text and bad at sums. It can also be tricked by words on a bill.
+- **Intuition:** a new helper in the shop who reads quickly but cannot be trusted with money. You let them copy the bill. The calculator checks the sums, and you sign.
+- **What I did:** the loop, four tools, a locked room for the AI's code, the checks, the waiting list, and a journal.
+- **What happened:** all 97 tests passed, and then the real AI could not finish one single bill. It wrote the word `"null"` where it meant "nothing", 11 times in a row.
+- **Lesson:** tests check what you imagined. Reality does things you did not imagine. Try the real thing early.
+
+### 2. Teaching a small AI one sum (27 December)
+
+- **Situation:** for "1 free with every 10", the AI has to write a small sum. I gave it an example with numbers.
+- **Intuition:** give a student a solved example, and a weak student copies the *answer*, not the *method*.
+- **What I did:** I replaced the numbers with letters, such as "G free with every N".
+- **What happened:** with numbers it scored 8 of 8, but two were luck. On harder ones, 3 of 6. With letters, 5 of 6.
+- **Lesson:** a copied number is a quiet mistake. A copied letter is a loud error, and the AI can repair it. **Design so that mistakes are loud.**
+
+### 3. The perfect reader (27 December)
+
+- **Situation:** a run with the real AI takes hours. When a result is wrong, is it the AI or our code?
+- **Intuition:** a lamp does not work. First try the socket with a lamp you know is good.
+- **What I did:** a script that reads every bill perfectly, in place of the AI.
+- **What happened:** 58 of 58 mistakes caught, twice, with no false alarms. So our code is fine, and every miss from now on comes from the AI's reading. With one wrong product on each bill, 16 honest lines were accused.
+- **Lesson:** replace one part with a perfect one, and you know where the fault is. It also showed the real weak point: **matching the product**, not the arithmetic.
+
+### 4. The robot at the gate (27 and 28 December)
+
+- **Situation:** one careless change could remove a lock, and nobody would notice.
+- **Intuition:** a smoke alarm. You do not trust it because it hangs there. You hold smoke under it.
+- **What I did:** a pipeline with three jobs. Then I attacked it: a pull request that removed the internet lock.
+- **What happened:** refused in 30 seconds. But GitHub would still have *allowed* the merge. So I protected the branch. On the next change, I saw GitHub say `BLOCKED` while the jobs ran, and `CLEAN` after.
+- **Lesson:** a warning is not a lock. Test the lock by trying to break in.
+
+**The Git words in this step:**
+
+| Word | Meaning | Comparison |
+| --- | --- | --- |
+| Commit | A saved step with a message | A photo in an album |
+| Branch | Your own line of work | A copy of the notebook to write in |
+| Push | Send your commits to GitHub | Posting the photos |
+| Pull request | "Please take my changes" | Handing in homework |
+| Merge | The changes become part of the main work | The homework goes into the book |
+
+### 5. Taking things away to understand them (28 December)
+
+- **Situation:** you asked what every file and every line of `pyproject.toml` is for.
+- **Intuition:** you want to know which cable does what? Pull one out, and see what goes dark.
+- **What I did:** I removed settings and files one at a time, in a copy.
+- **What happened:** six settings did nothing visible. And without `[project.scripts]`, all the tests I ran still passed, but the command was gone.
+- **Lesson:** "it is always there" is not a reason. This is the fastest way to learn any project you did not write.
+
+### 6. Three holes, found by explaining (28 December)
+
+- **Situation:** while writing an example for this guide, I ran a real bill through the code by hand.
+- **Intuition:** explain your work to a friend, and you hear your own mistake halfway through the sentence.
+- **What I did:** I closed three holes.
+
+| Hole | Think of it as |
+| --- | --- |
+| A number only had to be *somewhere* on the bill | Checking that a key exists, not that it fits this door |
+| A huge number crashed the program, again at every start | A page in the diary that makes you faint each time you open it |
+| The sandbox used another `pypdf` than the one we scan | Testing the brakes of a different car |
+
+- **What happened:** my first repair of the second hole was wrong too. A huge *negative* number still crashed it. My own test caught it.
+- **Lesson:** after every repair, attack the repair.
+
+### 7. The page (28 December)
+
+- **Situation:** everything worked, for people who type commands. A shop owner does not.
+- **Intuition:** a shop counter. A bill lies on it, you circle the wrong row in red, stamp it, and put it on the spike. **People already know how to use a counter**, so the page needs no lesson.
+- **What I did:** a small server that only this laptop can reach, and one page with a 3D bill.
+- **Why 3D, and not only a table?** It answers one question at a glance: *where* on the paper is the mistake? The table below answers the second one: was it matched with the right product? If you remove the 3D, everything still works (**Show as text**).
+- **What happened:** the page made an old mistake visible. The AI had matched sugar with rice. Now it says so in red.
+- **Lesson:** motion must mean something. Ring = look here. Stamp = decided. Spike = finished. Nothing else moves, so the processor is free for the AI.
+
+**The surprising danger:** the page is only on your laptop, so is it safe? No. Every website you have open in the same browser can knock at its door. So each start has a new secret key, like a hotel card that works for one stay.
+
+### 8. Waiting for memory (28 December)
+
+- **Situation:** 8 practice bills and the exam are left. The AI needs 5.5 GB of free memory. While I write this, 0.6 GB is free, because the browser uses 10.8 GB.
+- **Intuition:** a kitchen table. The AI is a big pot. If the table is full of other things, pushing the pot onto it makes everything fall.
+- **What I did:** two small helpers in `work/`. They stay on this laptop and are not part of the program.
+
+| File | What it does | The logic |
+| --- | --- | --- |
+| `work/practice.cmd` | You double-click it | Wait for Docker, renew the sandbox, then start the guard. If a step fails, it stops and says so |
+| `work/guard.py` | Looks after the long run | Wait until 5.5 GB is free, then start. Below 0.6 GB for half a minute: stop the run, empty the memory, wait, go on. Keep the laptop awake meanwhile |
+
+- **Why can it stop at any moment?** The journal. Every finished step is on disk, so a stop costs one step, not one night. We built that for power cuts, and now it solves another problem too.
+- **What happened:** three earlier runs were stopped by low memory. The new file is tested only up to "waiting for Docker".
+- **Lesson:** do not fight the machine. Make the work able to pause.
+
+### 9. Your own bill, and every step in the open (28 December)
+
+- **Situation:** you could look at results, but not put in a photo or PDF. And you had to believe the answer without seeing how it was found.
+- **Intuition:** a maths exam. The teacher does not only want "3,480". **Show your working**, then a mistake can be found, also by somebody else.
+- **What I did:**
+
+| Part | What you can do | Where |
+| --- | --- | --- |
+| **Add a bill** | Choose a photo, PDF or text file, or drop it on the page. Then **Check this bill**. As often as you like | `desk.js`, `put` in `inbox.py` |
+| **Sample bills** | `offgrid open`, without a folder. Three bills, each with one mistake: a high price, a wrong sum, an item billed twice | `samples/` |
+| **What it is doing** | Watch each step while it happens, with the seconds. Later, play it again | `thinking.js`, `trace.steps`, `explain` |
+| **Public page** | Play two real checks from 27 December, and change numbers to try the sums | `site/` |
+
+**How it matches, in one example.** The bill says "Noo Atta 5kg":
+
+```text
+Noor Wheat Flour 5 kg      76%   <- the AI chose this. Atta is wheat flour
+Noor Sugar 5 kg            74%
+Noor Basmati Rice 5 kg     74%
+```
+
+The percent is how near the two *meanings* are, not how sure the AI is. Even sugar got 74% for flour, so **the distance to the second place says more than the number itself**.
+
+- **Is this the AI's thinking?** No, and the page says so. Private thinking is switched off, because it costs minutes for each step here. You see what the AI **did** and what the code **answered**. For trust this is even better: a model can tell a nice story about its reasons, but the journal cannot.
+- **Why did the public page not check your bill?** I thought it would have to leave your computer. So it only played recordings. Story 10 shows a better answer, found the same day.
+- **What happened:**
+  - **The scores explained an old mistake.** "Saf Cheeni" (sugar) became rice. The three offers had 78.8%, 78.3% and 78.1%. That is a coin toss, and nobody could see it. Now the page writes "Close call" when first and second are less than 1 point apart. That limit is my opinion. It is not measured.
+  - **I found a bug in my own old code.** Some PDFs have a hidden sign at the end of a row (`\r`). The first reading had it, the saved copy did not. Other text gives another run id, so a finished check looked as if it had never happened. The page showed no steps, I thought my new page was broken, and the fault was in `inbox.py`.
+  - **One odd text file stopped the whole page.** Windows can save text in a way we could not read (UTF-16). Now strange letters become `�` and the other bills go on.
+- **What is not tested:** a new check with the real AI through this page, and the photo sample with the real AI. For my tests a script played the AI, because memory was short. The recordings are real.
+- **Lesson:** showing the working is not decoration. It found one weakness and one bug on its first day.
+
+### 10. The bill stays, the reader travels (28 December)
+
+- **Situation:** a visitor could only watch. You asked: can they add their own receipt on the landing page?
+- **Intuition:** you want a letter translated, but it is private. You can post it to a translator, or **invite the translator to your house**. We send the reader to the visitor. The bill never leaves the house.
+- **What I did:**
+
+| Part | How it works |
+| --- | --- |
+| A photo | Tesseract.js compares shapes with letters. It says how sure it is of each row |
+| A PDF | The words are stored inside, so pdf.js only takes them out. Nothing is guessed |
+| Finding the lines | "2 280 560": which two numbers multiplied give the third? No supplier layout is needed |
+| The sums | Plain code. A red ring marks the row, on the visitor's own photo |
+| Drawings | Three pictures for the hybrid: **the AI reads, the code decides, you approve** |
+
+**What "hybrid" means here.** Two kinds of workers, each doing what it is good at. AI is good at untidy words and bad at sums. Code is the opposite. (We also tried a *hybrid search*, meaning plus spelling. It was measured, it was worse, and we removed it. Do not mix up the two in an interview.)
+
+**What costs what:**
+
+| | Public page | Installed program |
+| --- | --- | --- |
+| Language model | none | a small one on the laptop |
+| AI tokens | 0 | about 8,900 for one bill, all on the laptop, so nobody sends you an invoice |
+| Internet during a check | none, after the readers are loaded | none |
+
+- **What happened:** the page first said "No mistake" about a receipt that had one. The reader saw `3` as `B`, and the line was silently left out. Now the page says how many lines it could check.
+- **Also:** I wrote "no AI" and had to take it back. The photo reader has a small neural network inside. "No AI tokens" is true, and we can defend it.
+- **A test that lied:** "endless printing is stopped early" was green, and it took 45 seconds. The test checked *that* it stops, not *when*. If a name promises "early", the test must hold a clock.
+- **Not tested:** a real receipt from a real shop. My photo sample is drawn by a program.
+- **Lesson:** "nothing found" and "nothing checked" look the same, unless you say which one it is.
+
+### 11. Handwriting: know when you are not sure (28 December)
+
+- **Situation:** local shops write receipts by hand. The page read 41 of 69 lines right, and wrongly accused the shop on 7 of 18 receipts.
+- **Intuition:** a judge with two witnesses. If they disagree, the judge looks for **evidence**. If there is none, the judge does not guess, but asks. A receipt carries its own evidence: quantity x price must be the total.
+- **What I did:**
+
+```text
+photo ──> reading 1 (as it is)       "2 x 240 = 580"  ┐
+      └─> reading 2 (no shadows)     "2 x 290 = 5p0"  ┘──> 2 x 290 = 580 fits. Proved.
+
+                                     "10 x 150 = 1550" ──> does not fit. Whose mistake is it?
+                                                            Close-up of the row: "Is this what it says?"
+                                                            Yes ──> the shop's mistake. No ──> you correct it.
+```
+
+- **What happened:** on receipts I had never seen: 62 of 79 lines right, and no false accusation. The old page accused 8 of 18.
+- **The best trap:** the shop's mistake was misread as the *correct* number. So the evidence itself lied. The answer was a second, independent check: the grand total.
+- **How I measured honestly:** one half to learn from, one half unseen. The unseen half found a mistake. I repaired it, and then **that half was used up**, so I made a new one. An exam you have seen is practice.
+- **What the numbers did not show:** the printed sample stopped working, and all my handwritten tests were green. Always try yesterday's things again.
+- **Not tested:** real handwriting. Fonts are tidier than people. **Photograph three real receipts from a local shop and try them:** that is worth more than 100 of mine.
+- **Lesson:** it is fine not to know. It is not fine to hide it.
+
+### 12. The doctor's handwriting, and going online (28 December)
+
+- **Situation:** "Have tests for every case, also messy handwriting like a doctor's." My test receipts were all neat fonts.
+- **Intuition:** a good assistant who cannot read a word does not invent it and does not throw the paper away. They hold it up and ask: "What does this say?"
+- **What I did:** eight kinds of bad photos: faded, neat, messy, doctor, digits of real people, dark and blurred, on its side, and no receipt at all.
+- **What happened:** of the rows with digits by real people, the page read **0 of 25**. But it accused nobody and hid nothing. It shows a close-up with empty boxes. In one try I typed ten numbers, and it found the planted 100 rupees at once.
+- **Lesson 1:** my first handwriting numbers (62 of 79) looked good because the test was easy. **A good result on an easy test tells you about the test.**
+- **Lesson 2:** the new rule broke the printed sample, for the second time. New tests show what you were looking for. Old samples show what you forgot.
+- **Online:** `pages.yml` publishes the folder `site/` after a merge. There is no server of mine behind it: GitHub hands out the files, and everything else happens in the visitor's browser.
+- **Not tested:** a real receipt from a real shop. This is still the most useful thing you can do.
+
+### What comes next, and why in this order
+
+1. **The 8 practice bills.** Practice is for learning: we may look at mistakes and change something, **once** more.
+2. **The exam, 100 bills, one time.** After that, nothing may be tuned. If you change things after seeing the exam, you measure your memory, not your skill.
+3. **Three ways side by side:** plain script, AI alone, the full agent. If the agent does not beat the script, we say so.
+4. **A real shop owner tries the page.** Watch, and do not help. Where they stop is the next thing to repair.
+5. **Only then version 1.0.** A version number is a promise.
 
 ## Checklist for your next project
 

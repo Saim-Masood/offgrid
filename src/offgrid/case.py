@@ -45,6 +45,7 @@ class Case:
     lines: list[Line] = field(default_factory=list)
     total: Decimal = Decimal(0)
     offered: list[list[str]] = field(default_factory=list)  # price ids shown for each line
+    scores: list[list[float]] = field(default_factory=list)  # how close each offered price is
     chosen: list[str | None] = field(default_factory=list)  # price id picked for each line
     worked: dict[int, Decimal] = field(default_factory=dict)  # line number -> total after special terms
     done: bool = False
@@ -62,6 +63,7 @@ class Case:
         ]
         self.total = money(state["total"])
         self.offered = state["offered"]
+        self.scores = state.get("scores", [])  # journals from before 28 December 2026 have none
         self.chosen = state["chosen"]
         self.worked = {int(n): money(amount) for n, amount in state["worked"].items()}
         self.done = state["done"]

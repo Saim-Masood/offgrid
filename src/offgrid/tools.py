@@ -119,10 +119,11 @@ class Tools:
                 "Call save_lines again with every line. If the bill really says this, send the same again."
             )
 
-        offers = self.price_list.search([x.name for x in lines])
-        case.offered = [[p.id for p in options] for options in offers]
+        offers = self.price_list.scored([x.name for x in lines])
+        case.offered = [[p.id for p, _ in options] for options in offers]
+        case.scores = [[round(score, 3) for _, score in options] for options in offers]
         rows = [
-            f"line {n}, {x.name}: " + " | ".join(f"{p.id} {p.name}" for p in options)
+            f"line {n}, {x.name}: " + " | ".join(f"{p.id} {p.name}" for p, _ in options)
             for n, (x, options) in enumerate(zip(lines, offers, strict=True), 1)
         ]
         return "\n".join(["Saved. Possible prices:", *rows, "Next: choose_prices."])

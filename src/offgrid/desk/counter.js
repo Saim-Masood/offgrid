@@ -114,6 +114,10 @@ export function createCounter(canvas, onRow) {
     brush.font = `600 ${size}px Consolas, "Cascadia Mono", monospace`;
     brush.textBaseline = "middle";
     rows.forEach((row, i) => brush.fillText(row, EDGE, EDGE * 1.3 + (i + 0.5) * height, PIXELS - 2 * EDGE));
+    return { ...lay(sheet), brush, rows, height, wide: size * 0.55 };
+  }
+
+  function lay(sheet) {
     const texture = new THREE.CanvasTexture(sheet);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -123,7 +127,16 @@ export function createCounter(canvas, onRow) {
       new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }),
     );
     mesh.castShadow = true;
-    return { mesh, brush, texture, rows, height, tall, pixels: sheet.height, wide: size * 0.55 };
+    return { mesh, texture, tall, pixels: sheet.height };
+  }
+
+  // A photo that was just added, before anybody has read it.
+  function photograph(picture) {
+    const sheet = document.createElement("canvas"), brush = sheet.getContext("2d");
+    sheet.width = PIXELS;
+    sheet.height = Math.min(1700, Math.round((PIXELS * picture.height) / picture.width));
+    brush.drawImage(picture, 0, 0, sheet.width, sheet.height);
+    return { ...lay(sheet), brush, rows: [], height: 1, wide: 1 };
   }
 
   const middle = ([start, end]) => EDGE * 1.3 + ((start + end) / 2) * paper.height;
@@ -139,11 +152,11 @@ export function createCounter(canvas, onRow) {
     paper = null;
   }
 
-  async function show(text) {
+  async function show(text, picture) {
     moves.clear();
     stamp.visible = false;
     remove();
-    paper = print(text);
+    paper = picture ? photograph(picture) : print(text);
     const mine = paper;
     spike.position.set(PAPER / 2 + 0.85, Math.max(-mine.tall / 2 + 1, -2.5), 0);
     scene.add(mine.mesh);
