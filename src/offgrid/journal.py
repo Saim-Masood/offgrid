@@ -1,3 +1,11 @@
+"""The diary of every check, in one SQLite file. After a power cut the work goes on from the last step.
+
+Used by:        cli.py (save and load steps), server.py and trace.py (tell what happened).
+Start reading:  Journal.save() writes one step, Journal.load() brings everything back.
+The idea:       write it down before you do the next thing. run_id() is the name of a diary: the same bill, prices,
+                rules and model give the same name, so an unfinished check is found again.
+"""
+
 import hashlib
 import json
 import sqlite3
@@ -16,6 +24,7 @@ CREATE TABLE IF NOT EXISTS findings (
 
 
 def connect():
+    """Open the diary, and create it the first time."""
     config.WORK.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(config.WORK / "offgrid.db")
     db.executescript(TABLES)
@@ -35,6 +44,7 @@ class Journal:
     """Every step of one run, written down before the next step starts."""
 
     def __init__(self, db, run, case):
+        """db: the open diary. run: the name from run_id(). case: what is saved after each step."""
         self.db, self.run, self.case = db, run, case
 
     def save(self, messages, **info):

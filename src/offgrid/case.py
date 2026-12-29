@@ -1,3 +1,11 @@
+"""The words everybody here uses: a Bill, its Lines, and the Case, which is all we know about one bill so far.
+
+Used by:        almost every other file. It uses no other file itself.
+Start reading:  Case. The tools fill it in step by step, and the journal saves it after every step.
+The idea:       a folder on a desk. Each worker adds one page, and the next one starts from what is inside.
+Why Decimal:    0.1 + 0.2 is not exactly 0.3 with normal computer numbers. With money it has to be.
+"""
+
 import re
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal, InvalidOperation
@@ -22,6 +30,8 @@ def plain(text):
 
 @dataclass
 class Bill:
+    """One bill as it came in: only its text, nothing is understood yet."""
+
     id: str
     text: str
     received: dict[str, Decimal] | None = None  # what the shop counted, by name on the bill
@@ -30,6 +40,8 @@ class Bill:
 
 @dataclass
 class Line:
+    """One row of goods, as the supplier charged it."""
+
     name: str
     quantity: Decimal
     unit_price: Decimal
@@ -51,11 +63,13 @@ class Case:
     done: bool = False
 
     def as_dict(self):
+        """For the journal. The bill itself is left out, because its text is in the first message already."""
         state = asdict(self)
         del state["bill"]
         return state
 
     def restore(self, state):
+        """The way back from as_dict: fill this case from what the journal kept."""
         self.number = state["number"]
         self.lines = [
             Line(x["name"], money(x["quantity"]), money(x["unit_price"]), money(x["line_total"]))

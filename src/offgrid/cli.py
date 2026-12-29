@@ -1,3 +1,10 @@
+"""The commands you type: offgrid open, check, review, watch, trace, speed and doctor.
+
+Used by:        you. pyproject.toml says that the word "offgrid" starts main().
+Start reading:  main() picks the command. check_bill() is the heart: open the journal, then let loop.py work.
+The idea:       the reception of the shop. It does little itself, but knows which room to send you to.
+"""
+
 import argparse
 import shutil
 import subprocess
@@ -82,6 +89,7 @@ def check_folder(folder, price_file, db, only=None):
 
 
 def check(args):
+    """offgrid check: every bill in a folder, with one report in the terminal."""
     for case, run, found, by_id in check_folder(args.folder, args.prices, journal.connect()):
         bill = case.bill
         note = f"{len(found)} problems" if case.done else "NOT FINISHED, check it yourself"
@@ -94,6 +102,7 @@ def check(args):
 
 
 def review(args):
+    """offgrid review: ask about each waiting problem, then write the letter to the supplier."""
     db = journal.connect()
     for id, finding, seen in approval.waiting(db):
         print(f"\n{finding['bill']} line {finding['line']}: {finding['kind']}\n  {finding['why']}")
@@ -107,6 +116,7 @@ def review(args):
 
 
 def open_desk(args):
+    """offgrid open: the same work on a page in the browser. Without a folder it shows sample bills."""
     folder, price_file = args.folder, args.prices
     if bool(folder) != bool(price_file):
         raise SystemExit("Give a folder and --prices, or neither to try the sample bills.")
@@ -119,10 +129,12 @@ def open_desk(args):
 
 
 def show_trace(args):
+    """offgrid trace: what happened in one run, step by step."""
     print(trace.timeline(journal.connect(), args.run))
 
 
 def speed(args):
+    """offgrid speed: how fast the model writes on this computer."""
     model = Ollama()
     model.chat([{"role": "user", "content": "Hi"}])  # the first call also loads the model, so do not time it
     reply = model.chat([{"role": "user", "content": "Count from 1 to 60 in words."}])
@@ -150,6 +162,7 @@ def missing(rebuild=False):
 
 
 def doctor(args):
+    """offgrid doctor: say what is missing, and with --fix install it."""
     for command in missing(rebuild=args.fix):
         print(("RUN  " if args.fix else "FIX  ") + " ".join(command))
         if args.fix:
@@ -159,6 +172,7 @@ def doctor(args):
 
 
 def main():
+    """Read what was typed, refuse unsafe settings, then start the function for that command."""
     parser = argparse.ArgumentParser(prog="offgrid", description="Checks supplier bills without the internet.")
     commands = parser.add_subparsers(required=True)
     for name, action in (("speed", speed), ("review", review)):

@@ -38,6 +38,11 @@
     <h1 id="title" tabindex="-1">Opening the bills</h1>
     <p id="why"></p>
     <button id="check-one" type="button" hidden>Check this bill</button>
+    <form id="repair" hidden>
+      <label for="words">What the AI read. Compare it with the paper, and type what is missing or wrong.</label>
+      <textarea id="words" rows="14" dir="auto" spellcheck="false"></textarea>
+      <button type="submit">Check with my corrections</button>
+    </form>
     <dl id="sums" hidden>
       <div><dt>Charged</dt><dd id="charged"></dd></div>
       <div><dt>Should be</dt><dd id="expected"></dd></div>

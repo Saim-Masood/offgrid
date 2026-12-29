@@ -1,3 +1,10 @@
+"""The page of "offgrid open": a tiny web server that only this computer can reach.
+
+Used by:        cli.open_desk() calls serve(). The browser then calls Handler.do_GET and do_POST.
+Start reading:  serve() at the end, then Desk (what the page shows), then Handler (who may ask).
+The idea:       a counter with a doorman. Handler asks for the key and looks at the size, Desk does the work.
+"""
+
 import json
 import secrets
 import threading
@@ -69,6 +76,7 @@ def explain(case, by_id):
 
 
 def over(finding):
+    """How much too much was charged, as text."""
     return str(money(finding["charged"]) - money(finding["expected"]))
 
 
@@ -76,6 +84,7 @@ class Desk:
     """What the page shows: the bills in one folder, and the one check that may run."""
 
     def __init__(self, folder, price_file, check_folder, recall):
+        """check_folder and recall come from cli.py. They are handed in, so the two files need not import each other."""
         self.folder, self.price_file = folder, price_file
         self.check_folder, self.recall = check_folder, recall
         self.agreed = prices.load(price_file)
@@ -90,9 +99,11 @@ class Desk:
                 self.worker.start()
 
     def running(self):
+        """Is a check going on right now?"""
         return bool(self.worker and self.worker.is_alive())
 
     def work(self, only):
+        """The check itself, in the background, so that the page stays usable for the minutes it takes."""
         try:
             for _ in self.check_folder(self.folder, self.price_file, journal.connect(), only):
                 pass  # the page reads each result from the journal
@@ -134,6 +145,7 @@ class Desk:
         return shown
 
     def state(self):
+        """Everything the page shows, freshly read from the journal. The page asks for it again and again."""
         db, by_id = journal.connect(), {p.id: p for p in self.agreed}
         try:
             bills = [self.bill(path, db, by_id) for path in inbox.files(self.folder)]
@@ -170,7 +182,28 @@ class Desk:
         finally:
             db.close()
 
+    def correct(self, body):
+        """A person repaired the words that the AI read from a photo. Then the bill is checked again.
+
+        Only for a bill that was not finished. A finished one has findings, and a yes to those belongs to the old
+        words. The photo itself never changes.
+        """
+        path = next((path for path in inbox.files(self.folder) if path.stem == body["bill"]), None)
+        text = body["text"]
+        if path is None or path.suffix.lower() == ".txt" or not isinstance(text, str) or not text.strip():
+            raise ValueError("there is nothing to correct")
+        db = journal.connect()
+        try:
+            state = self.bill(path, db, {p.id: p for p in self.agreed})["state"]
+        finally:
+            db.close()
+        if self.running() or state != "unfinished":
+            raise ValueError("this bill cannot be corrected now")
+        inbox.kept_text(path.read_bytes()).write_text(text, encoding="utf-8", newline="\n")
+        self.start(path.stem)
+
     def decide(self, body):
+        """A person pressed yes or no. approval.py checks it, then the letter is written again."""
         db = journal.connect()
         try:
             approval.decide(db, int(body["id"]), str(body["seen"]), approved=body["approved"] is True)
@@ -185,9 +218,10 @@ class Handler(BaseHTTPRequestHandler):
     desk, key = None, ""
 
     def log_message(self, *_):  # do not fill the window with one row for every request
-        pass
+        """Stay silent."""
 
     def answer(self, status, body, kind="application/json"):
+        """Send one answer, always with the headers that protect the page."""
         self.send_response(status)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -199,6 +233,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def words(self, status, **body):
+        """Send an answer as JSON."""
         self.answer(status, json.dumps(body).encode())
 
     def is_ours(self):
@@ -210,6 +245,7 @@ class Handler(BaseHTTPRequestHandler):
         return right_host and secrets.compare_digest(self.headers.get("X-Offgrid-Key", "").encode(), self.key.encode())
 
     def do_GET(self):
+        """The browser wants to see something: a file of the page, or the state."""
         if self.path in FILES:
             name, kind = FILES[self.path]
             self.answer(HTTPStatus.OK, (HERE / name).read_bytes(), kind)
@@ -221,9 +257,11 @@ class Handler(BaseHTTPRequestHandler):
             self.words(HTTPStatus.NOT_FOUND, error="There is no such page.")
 
     def do_POST(self):
+        """The browser wants to do something. First who asks, then how large it is, and only then what it says."""
         actions = {
             "/api/check": lambda body: self.desk.start(body.get("bill")),
             "/api/decide": self.desk.decide,
+            "/api/correct": self.desk.correct,
             "/api/story": self.desk.story,
         }
         size = self.headers.get("Content-Length", "0")
@@ -268,6 +306,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(folder, price_file, check_folder, recall):
+    """Start the server with a new secret key, open the browser, and stay until Ctrl+C."""
     key = secrets.token_urlsafe(24)
     # 127.0.0.1 and not "": other computers in the shop's network must not reach it. Port 0: any free one.
     ours = type("Ours", (Handler,), {"desk": Desk(folder, price_file, check_folder, recall), "key": key})

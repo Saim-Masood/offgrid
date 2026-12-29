@@ -13,6 +13,7 @@
 <script defer src="thinking.js"></script>
 <script defer src="bill.js"></script>
 <script defer src="runs.js"></script>
+<script defer src="words.js"></script>
 <script defer src="page.js"></script>
 </head>
 <body>
@@ -53,6 +54,11 @@
         </table></div>
         <button id="more" type="button">Add a line</button>
         <p class="small">A wrong number? Correct it, and the sums change at once. If you know the price you agreed, fill it in and overcharging shows too.</p>
+        <label for="products">Your products, one in each line. Add the agreed price after a comma. English or Urdu.</label>
+        <textarea id="products" rows="4" dir="auto" placeholder="Sugar 5 kg, 735"></textarea>
+        <p class="small">The page matches each name on the bill with this list. The list is not kept: it is gone when you close the page.</p>
+        <button id="save" type="button">Save my corrections</button>
+        <p class="small" id="saved" role="status">Saves the rows you corrected, with their pictures, as a file on this device. Nothing is sent.</p>
         <h3>What it just did</h3>
         <ol id="did" class="steps"></ol>
       </div>
@@ -110,7 +116,7 @@
       <tr><th scope="row">Your bill is sent to</th><td>nobody</td><td>nobody</td></tr>
       <tr><th scope="row">Paid AI tokens</th><td>0</td><td>0</td></tr>
       <tr><th scope="row">Internet during a check</th><td>none, once the reader has loaded</td><td>none</td></tr>
-      <tr><th scope="row">Who reads</th><td>a small letter reader and a digit reader trained on 60,000 digits by real people. No language model. You help with hard handwriting</td><td>a small AI on the laptop</td></tr>
+      <tr><th scope="row">Who reads</th><td>a small letter reader, and two small number readers trained on digits by real people, also Urdu ones. No language model. You help with hard handwriting</td><td>a small AI on the laptop</td></tr>
       <tr><th scope="row">Time for a bill</th><td>seconds</td><td>5 to 6 minutes</td></tr>
       <tr><th scope="row">Finds</th><td>wrong sums, wrong totals, a line printed twice</td><td>also wrong prices behind untidy names, forgotten discounts, goods that never came, a bill sent twice</td></tr>
     </tbody>

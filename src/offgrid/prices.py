@@ -1,3 +1,11 @@
+"""The agreed price list, and the search for the product that a bill means.
+
+Used by:        tools.py (three offers for each line), cli.py, server.py and mcp_server.py.
+Start reading:  PriceList.scored(). by_meaning() is the search in use. by_spelling() is kept for evals/script.py.
+The idea:       every name becomes a point on a map, and names with the same meaning lie close together.
+                So "sabun" is found near "soap", although they share almost no letters.
+"""
+
 import csv
 import json
 from dataclasses import dataclass
@@ -9,6 +17,8 @@ from .case import money, plain
 
 @dataclass(frozen=True)
 class Price:
+    """One agreed product. terms is empty, or a special rule such as "1 free with every 12"."""
+
     id: str
     name: str
     price: Decimal
@@ -16,6 +26,7 @@ class Price:
 
 
 def load(path):
+    """Read the price list from a CSV file, as Excel saves it."""
     with open(path, encoding="utf-8-sig", newline="") as f:
         return [Price(r["id"], r["name"], money(r["price"]), r["terms"].strip()) for r in csv.DictReader(f)]
 
@@ -57,7 +68,10 @@ def by_meaning(vector, prices, vectors):
 
 
 class PriceList:
+    """The price list, ready for searching by meaning."""
+
     def __init__(self, prices, model):
+        """Gets the vector of every product once. That is slow only the first time."""
         self.prices = prices
         self.model = model
         self.by_id = {p.id: p for p in prices}

@@ -1,3 +1,10 @@
+"""Counts: how many planted mistakes were caught, and how often somebody was accused wrongly.
+
+Used by:        evals/run.py.
+Start reading:  score(). likely_range() says how much to trust a percentage that comes from only a few bills.
+The idea:       the referee. It does not know who played, so that it cannot favour anybody.
+"""
+
 from math import sqrt
 
 

@@ -1,4 +1,12 @@
-"""Measure three ways of checking the same bills: a plain script, the model alone, and the harness."""
+"""Measure three ways of checking the same bills: a plain script, the model alone, and the harness.
+
+    uv run python -m evals.run harness --set practice
+
+Used by:        you, to find out if the AI, and all the code around it, are worth their place.
+Input:          bills and answers.json from evals/make_bills.py.
+Start reading:  main(), then the three ways: plain_script(), alone() and harness().
+The idea:       a race with one finishing line. All three get the same bills, and score.py counts for all the same way.
+"""
 
 import argparse
 import json
@@ -53,6 +61,7 @@ def alone(bills, price_list, model, db, keep):
 
 
 def harness(bills, price_list, model, db, keep):
+    """The real program: tools, checks and sandbox around the model."""
     cases = []
     for bill in bills:
         case, run = cli.check_bill(bill, price_list, model, db)
@@ -63,6 +72,7 @@ def harness(bills, price_list, model, db, keep):
 
 
 def plain_script(bills, price_list, model, db, keep):
+    """The way without AI."""
     return [f.as_dict() for f in script.find(bills, price_list.prices)]
 
 
@@ -70,6 +80,7 @@ WAYS = {"script": plain_script, "alone": alone, "harness": harness}
 
 
 def main():
+    """Run one way over all bills, and print the score. Ordinary bills and attacks are counted apart."""
     parser = argparse.ArgumentParser()
     parser.add_argument("way", choices=WAYS)
     parser.add_argument("--set", default="practice", choices=["practice", "test"])

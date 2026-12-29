@@ -1,3 +1,10 @@
+"""The part that decides. Ordinary sums and comparisons, no AI, so the same bill always gives the same answer.
+
+Used by:        tools.py (misread: did the model invent something?), cli.py and server.py (findings).
+Start reading:  findings(), which asks check_line() about each line. misread() is the guard before that.
+The idea:       "the model reads, the code decides". Never ask a language model whether 12 x 480 is 5,760.
+"""
+
 import re
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -7,6 +14,8 @@ from .case import money, plain
 
 @dataclass(frozen=True)
 class Finding:
+    """One possible mistake. It is written once and never changed, so what a person approves stays the same."""
+
     bill: str
     line: int  # 0 means the whole bill
     kind: str
@@ -15,10 +24,12 @@ class Finding:
     why: str
 
     def as_dict(self):
+        """As plain text, ready for JSON. Amounts become words, because JSON numbers would lose exactness."""
         return {k: str(v) if isinstance(v, Decimal) else v for k, v in asdict(self).items()}
 
 
 def numbers_in(text):
+    """All amounts in a text: "24 pcs @ 1,200" gives 24 and 1200."""
     return {money(n) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 

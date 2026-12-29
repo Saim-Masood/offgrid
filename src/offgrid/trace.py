@@ -1,7 +1,15 @@
+"""Tells the story of one check from the journal: who said what, and how long it took.
+
+Used by:        cli.py (offgrid trace) and server.py (the steps on the page).
+Start reading:  timeline() for the terminal, steps() for the page.
+The idea:       the camera in the shop. It changes nothing, but afterwards you can see what happened.
+"""
+
 import json
 
 
 def describe(message):
+    """One message in a few words: the tools it called, or the start of its text."""
     calls = [call["function"]["name"] for call in message.get("tool_calls") or []]
     return "calls " + ", ".join(calls) if calls else message["content"].strip().split("\n")[0][:90]
 

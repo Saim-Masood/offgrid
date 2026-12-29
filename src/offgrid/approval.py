@@ -1,9 +1,17 @@
+"""The waiting list. A finding is only a suggestion until a person says yes or no to it.
+
+Used by:        cli.py (offgrid review) and server.py (the page) to ask, mcp_server.py to look.
+Start reading:  propose() puts a finding on the list, decide() records the person's answer, report() writes the letter.
+The idea:       a cheque and a signature. The digest is a fingerprint of what the person saw. If the finding
+                changed after they looked, the fingerprint no longer fits and their "yes" does not count.
+"""
+
 import hashlib
 import json
 
 
 class ApprovalError(Exception):
-    pass
+    """The answer cannot be recorded, and the message says why."""
 
 
 def digest(body):
@@ -12,6 +20,7 @@ def digest(body):
 
 
 def propose(db, finding):
+    """Put a finding on the waiting list. The same finding twice is kept only once."""
     body = json.dumps(finding.as_dict(), sort_keys=True)
     with db:
         db.execute("INSERT OR IGNORE INTO findings (body) VALUES (?)", (body,))
