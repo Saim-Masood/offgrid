@@ -1,6 +1,8 @@
 """No AI at all: four patterns for four known suppliers, and matching by spelling.
 
-If the agent cannot beat this, the AI is not earning its place.
+Used by:        evals/run.py, as the way called "script".
+Start reading:  read() turns one bill into a Case, find() then uses the same checks as the real program.
+The idea:       the opponent to beat. If the agent cannot beat this, the AI is not earning its place.
 """
 
 import re
@@ -19,6 +21,7 @@ LAYOUTS = [
 
 
 def read(bill, prices):
+    """Find the layout that fits, and take the numbers out of it. An unknown layout gives an empty case."""
     case = Case(bill)
     layout = next((x for x in LAYOUTS if x.search(bill.text)), None)
     for match in layout.finditer(bill.text) if layout else ():
@@ -35,6 +38,7 @@ def read(bill, prices):
 
 
 def find(bills, prices):
+    """The same checks as the real program, so that only the reading differs."""
     cases = [read(bill, prices) for bill in bills]
     by_id = {p.id: p for p in prices}
     return [f for case in cases for f in checks.findings(case, by_id)] + checks.repeated_bills(cases)

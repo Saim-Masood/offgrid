@@ -1,3 +1,10 @@
+"""Every setting in one place: which model, how much time, how much output, where files go.
+
+Used by:        nearly every file.
+Start reading:  check_private(). cli.main() calls it before any command, so that no setting can send a bill away.
+The idea:       one board with all the switches, instead of numbers hidden all over the building.
+"""
+
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -7,6 +14,8 @@ MODEL = os.environ.get("OFFGRID_MODEL", "qwen3.5:4b")
 EMBED_MODEL = "embeddinggemma"
 CONTEXT_TOKENS = 8192
 MODEL_SECONDS = 900  # a slow laptop reading a photo can need minutes
+
+MOST_WORDS = 3000  # on a tiny, blurred photo the model once wrote without end
 
 SANDBOX_IMAGE = "offgrid-sandbox"
 SANDBOX_SECONDS = 45  # Docker Desktop sleeps when idle, and waking it took 16 seconds

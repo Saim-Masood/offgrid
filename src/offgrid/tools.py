@@ -1,3 +1,11 @@
+"""The four things the model may ask for: save_lines, choose_prices, calculate and finish.
+
+Used by:        loop.py calls Tools.use() for everything the model wants. The model never touches anything itself.
+Start reading:  Tools.use() checks the request, next_step() says what comes next.
+The idea:       a vending machine. Four buttons, and each looks at the coin before it gives something out.
+                A mistake comes back as a sentence, so that the model can try again.
+"""
+
 import json
 
 from . import checks, sandbox
@@ -9,6 +17,7 @@ class ToolError(Exception):
 
 
 def spec(name, description, properties):
+    """Describe one tool in the form that Ollama expects."""
     schema = {"type": "object", "properties": properties, "required": list(properties)}
     return {"type": "function", "function": {"name": name, "description": description, "parameters": schema}}
 
@@ -46,7 +55,10 @@ SPECS = [
 
 
 class Tools:
+    """The four tools, all working on the same case."""
+
     def __init__(self, case, price_list):
+        """case is filled in step by step. price_list knows the agreed prices."""
         self.case = case
         self.price_list = price_list
 
@@ -70,6 +82,7 @@ class Tools:
         return {"role": "tool", "tool_name": name, "content": result}
 
     def next_step(self):
+        """What is still missing. It is told to the model after every step, because a small model loses the thread."""
         case = self.case
         if not case.offered:
             return "Next: save_lines."

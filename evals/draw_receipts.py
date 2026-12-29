@@ -1,7 +1,13 @@
-"""Draws eight kinds of difficult receipt photos, with known answers, to test the public page.
+"""Draws ten kinds of difficult receipt photos, with known answers, to test the public page.
 
-uv run python -m evals.draw_receipts <MNIST folder> <new folder> <first number> <how many of each kind>
-The digits come from the MNIST *test* files only. The network in site/ learned from the training files.
+    uv run --with numpy python -m evals.draw_receipts <digits folder> <new folder> <first number> <count of each kind>
+
+Used by:        you, before evals/page.mjs. The two training scripts take their loaders (mnist, hoda) from here.
+Input:          only the *test* files of MNIST, Hoda and UHaT. The networks learned from the other files.
+Comes out:      photos, and answers.json with what really stands on each one.
+Start reading:  receipt() makes one photo in two steps: write it on paper, then photograph it badly.
+The idea:       a driving test on a practice ground. Rain, night and bad roads are made on purpose, and because we
+                built the road, we know exactly what the right answer is.
 """
 
 import gzip
@@ -11,6 +17,7 @@ import random
 import sys
 from pathlib import Path
 
+import numpy
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ITEMS = {
@@ -38,16 +45,69 @@ KINDS = {
     "bad_photo": (NEAT, 3, 0),
     "sideways": (NEAT, 3, 0),
     "not_a_receipt": (["segoepr.ttf"], 0, 0),
+    "table": ([], 0, 0),
+    "urdu_table": ([], 0, 0),
 }
 PAPER = (244, 240, 228)
 
 
-def real_digits(folder: Path) -> dict[str, list[bytes]]:
-    pictures = gzip.decompress((folder / "t10k-images-idx3-ubyte.gz").read_bytes())[16:]
-    labels = gzip.decompress((folder / "t10k-labels-idx1-ubyte.gz").read_bytes())[8:]
-    out = {str(digit): [] for digit in range(10)}
-    for n, label in enumerate(labels):
-        out[str(label)].append(pictures[n * 784 : n * 784 + 784])
+def centred(picture: numpy.ndarray) -> numpy.ndarray:
+    """As MNIST does it: 20 points for the longest side, and the middle of the ink in the middle."""
+    ink = Image.fromarray(picture)
+    ink = ink.crop(ink.getbbox())
+    size = 20 / max(ink.size)
+    ink = ink.resize([max(1, round(side * size)) for side in ink.size], Image.Resampling.BOX if size < 1 else 2)
+    weight = numpy.asarray(ink, "float32") + 1e-6
+    middle_y, middle_x = (numpy.indices(weight.shape) * weight).sum((1, 2)) / weight.sum()
+    out = Image.new("L", (28, 28))
+    out.paste(ink, (round(13.5 - middle_x), round(13.5 - middle_y)))
+    return numpy.asarray(out)
+
+
+def mnist(folder: Path, name: str) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Western digits by American pupils and office workers. name is "train" or "t10k" (the test file)."""
+    pictures = gzip.decompress((folder / f"{name}-images-idx3-ubyte.gz").read_bytes())[16:]
+    labels = gzip.decompress((folder / f"{name}-labels-idx1-ubyte.gz").read_bytes())[8:]
+    return numpy.frombuffer(pictures, "uint8").reshape(-1, 28, 28), numpy.frombuffer(labels, "uint8").astype("int64")
+
+
+def hoda_raw(path: Path) -> tuple[list[numpy.ndarray], list[int]]:
+    """Persian digits. Each row of a picture is stored as "so many white points, so many black, so many white"."""
+    data, at = path.read_bytes(), 1024
+    pictures, labels = [], []
+    while at < len(data):
+        label, width, height = data[at + 1], data[at + 2], data[at + 3]
+        at += 6
+        picture = numpy.zeros((height, width), "uint8")
+        for row in picture:
+            x, black = 0, False
+            while x < width:
+                row[x : x + data[at]] = 255 * black
+                x, black, at = x + data[at], not black, at + 1
+        pictures.append(picture)
+        labels.append(label)
+    return pictures, labels
+
+
+def hoda(path: Path) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Persian digits, centred like MNIST, so that one network can learn both."""
+    pictures, labels = hoda_raw(path)
+    return numpy.stack([centred(x) for x in pictures]), numpy.array(labels, "int64")
+
+
+def real_digits(folder: Path) -> dict[str, dict[str, list[bytes]]]:
+    """Digits by real people, for each script, and Urdu letters. None of them was used for training."""
+    uhat = numpy.load(folder / "uhat.npz", allow_pickle=False)
+    out = {}
+    for script, (pictures, labels) in {
+        "western": mnist(folder, "t10k"),
+        "urdu": hoda(folder / "hoda-test.cdb"),
+        "uhat": ([centred(x) for x in uhat["x_digits_test"]], uhat["y_digits_test"]),
+    }.items():
+        out[script] = {str(digit): [] for digit in range(10)}
+        for picture, label in zip(pictures, labels, strict=True):
+            out[script][str(label)].append(picture.tobytes())
+    out["letters"] = [centred(x).tobytes() for x in uhat["x_chars_test"]]
     return out
 
 
@@ -71,6 +131,7 @@ def bent(photo: Image.Image, dice: random.Random, power: float) -> Image.Image:
 
 
 def not_a_receipt(dice: random.Random, number: int) -> Image.Image:
+    """Coloured spots, or a note to oneself. The right answer is: nothing to check here."""
     photo = Image.new("RGB", (900, 700), tuple(dice.randrange(90, 240) for _ in range(3)))
     draw = ImageDraw.Draw(photo)
     for _ in range(dice.choice([0, 25, 60])):
@@ -85,6 +146,7 @@ def not_a_receipt(dice: random.Random, number: int) -> Image.Image:
 
 
 def content(dice: random.Random) -> dict:
+    """What stands on one bill: three to five goods, and in half of the bills one wrong total."""
     rows = []
     for name, price in dice.sample(list(ITEMS.items()), dice.randint(3, 5)):
         quantity = dice.choice([1, 2, 3, 4, 5, 6, 10, 12])
@@ -98,6 +160,7 @@ def content(dice: random.Random) -> dict:
 def paste_digits(
     photo: Image.Image, word: str, x: float, y: int, ink: tuple, digits: dict, dice: random.Random
 ) -> float:
+    """A number out of digits by real people, glued side by side. Gives back where the next word starts."""
     for sign in word:
         digit = Image.frombytes("L", (28, 28), dice.choice(digits[sign])).resize((62, 62))
         left, _, right, _ = digit.point(lambda v: 255 * (v > 60)).getbbox()
@@ -108,6 +171,7 @@ def paste_digits(
 
 
 def written(kind: str, number: int, bill: dict, digits: dict, dice: random.Random) -> Image.Image:
+    """A receipt without a table, written on blank paper in one of the difficult ways."""
     fonts, jump, power = KINDS[kind]
     font = ImageFont.truetype(f"C:/Windows/Fonts/{fonts[number % len(fonts)]}", 60 if kind == "doctor" else 44)
     style = dice.choice(["{}   {} x {} = {}", "{}   {}   {}   {}"])
@@ -137,7 +201,63 @@ def written(kind: str, number: int, bill: dict, digits: dict, dice: random.Rando
     return photo
 
 
+def handwritten_number(
+    paper: Image.Image, text: str, x: float, y: int, ink: tuple, some: dict, dice: random.Random
+) -> None:
+    """Digits by real people. Some shopkeepers write a zero as a small comma, and "/-" behind the amount."""
+    comma = some["comma"]
+    for sign in text:
+        if sign == "0" and comma and some["script"] == "western":
+            ImageDraw.Draw(paper).arc((x - 6, y + 12, x + 9, y + 34), 270, 70, fill=ink, width=4)
+            x += 17
+            continue
+        digit = Image.frombytes("L", (28, 28), dice.choice(some[sign])).resize((56, 56))
+        if some["script"] == "urdu" and sign == "0":
+            digit = digit.resize((22, 22))
+        left, top, right, low = digit.point(lambda v: 255 * (v > 60)).getbbox()
+        digit = digit.crop((left, top, right, low))
+        paper.paste(
+            Image.new("RGB", digit.size, ink), (int(x), y + (48 - digit.height) // 2 + dice.randint(-3, 3)), digit
+        )
+        x += digit.width + dice.randint(-1, 6)
+    if some["dash"]:
+        ImageDraw.Draw(paper).line((x + 14, y - 6, x + 3, y + 48), fill=ink, width=4)
+        ImageDraw.Draw(paper).line((x + 20, y + 24, x + 48, y + 20), fill=ink, width=4)
+
+
+def table(kind: str, bill: dict, digits: dict, dice: random.Random) -> Image.Image:
+    """A printed form: amount, price, quantity, name. So from right to left, as in many shops in Pakistan."""
+    script = "urdu" if kind == "urdu_table" else "western"
+    numbers = dice.choice(["urdu", "uhat"]) if script == "urdu" else "western"
+    some = {**digits[numbers], "script": script, "comma": dice.random() < 0.5, "dash": False}
+    colour = dice.choice([(70, 80, 75), (200, 90, 95)])
+    ink = dice.choice([(35, 45, 120), (30, 30, 40)])
+    height, lines = dice.choice([76, 84]), len(bill["rows"]) + dice.randint(1, 4)
+    paper = Image.new("RGB", (1000, 260 + (lines + 1) * height), dice.choice([(244, 240, 228), (200, 232, 214)]))
+    draw = ImageDraw.Draw(paper)
+    edges = [30, 300, 500, 620, 970]
+    for x in edges:
+        draw.line((x, 130, x, 130 + lines * height), fill=colour, width=3)
+    for n in range(lines + 1):
+        draw.line((30, 130 + n * height, 970, 130 + n * height), fill=colour, width=3)
+    dash = script == "western" and dice.random() < 0.5
+    used = sorted(dice.sample(range(lines), len(bill["rows"])))
+    for place, (_, quantity, price, amount) in zip(used, bill["rows"], strict=True):
+        y = 130 + place * height + (height - 50) // 2
+        handwritten_number(paper, str(amount), 50 + dice.randint(0, 20), y, ink, {**some, "dash": dash}, dice)
+        handwritten_number(paper, str(price), 330 + dice.randint(0, 20), y, ink, some, dice)
+        handwritten_number(paper, str(quantity), 530 + dice.randint(0, 20), y, ink, some, dice)
+        x = 930
+        for _ in range(dice.randint(3, 6)):
+            letter = Image.frombytes("L", (28, 28), dice.choice(digits["letters"])).resize((46, 46))
+            x -= 42
+            paper.paste(Image.new("RGB", letter.size, ink), (x, y), letter)
+    handwritten_number(paper, str(bill["total"]), 60, 150 + lines * height, ink, {**some, "dash": dash}, dice)
+    return paper
+
+
 def photographed(kind: str, paper: Image.Image, dice: random.Random) -> Image.Image:
+    """From paper to photo: a shadow, a slight turn, a little blur, and for bad_photo very little light."""
     shadow = Image.linear_gradient("L").resize(paper.size).point(lambda v: 175 + v * 80 // 255)
     photo = ImageChops.multiply(paper, Image.merge("RGB", [shadow] * 3))
     photo = photo.rotate(dice.uniform(-2.5, 2.5), Image.Resampling.BICUBIC, expand=True, fillcolor=(120, 96, 74))
@@ -148,14 +268,18 @@ def photographed(kind: str, paper: Image.Image, dice: random.Random) -> Image.Im
 
 
 def receipt(kind: str, number: int, digits: dict[str, list[bytes]]) -> tuple[Image.Image, dict]:
+    """One photo and its answer. The same kind and number always give the same photo."""
     dice = random.Random(f"{kind}{number}")
     if kind == "not_a_receipt":
         return not_a_receipt(dice, number), {"kind": kind, "rows": [], "total": None, "wrong": None}
     bill = content(dice)
-    return photographed(kind, written(kind, number, bill, digits, dice), dice), {"kind": kind, **bill}
+    if kind in ("table", "urdu_table"):
+        return photographed(kind, table(kind, bill, digits, dice), dice), {"kind": kind, **bill}
+    return photographed(kind, written(kind, number, bill, digits["western"], dice), dice), {"kind": kind, **bill}
 
 
 def main() -> None:
+    """Draw them all, and write the answers beside them."""
     digits, folder = real_digits(Path(sys.argv[1])), Path(sys.argv[2])
     first, count = int(sys.argv[3]), int(sys.argv[4])
     folder.mkdir(parents=True)

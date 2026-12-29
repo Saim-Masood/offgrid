@@ -1,4 +1,11 @@
-"""How often is the right price among the three we offer the model? If it is not, the model cannot win."""
+"""How often is the right price among the three we offer the model? If it is not, the model cannot win.
+
+    uv run python -m evals.search data/practice
+
+Used by:        you, when the search in prices.py changes. It is why we search by meaning (decision note 5).
+Start reading:  main(). It tries both ways of searching with names whose answer is known.
+The idea:       test one link of the chain alone. When the whole chain fails, you do not know which link broke.
+"""
 
 import json
 import random
@@ -11,6 +18,7 @@ from offgrid.model import Ollama
 
 
 def main():
+    """Look up every shortened name, by spelling and by meaning, and count how often the right price is offered."""
     folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/practice")
     price_list = prices.PriceList(prices.load(folder / "prices.csv"), Ollama())
     seed = {"practice": 1, "test": 2}[folder.name]

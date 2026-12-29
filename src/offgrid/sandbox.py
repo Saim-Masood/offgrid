@@ -1,3 +1,10 @@
+"""Runs dangerous things in a locked container: code written by the model, and files from strangers.
+
+Used by:        tools.py (the model's sums) and inbox.py (PDFs and photos).
+Start reading:  LOCKS, each one stops a real attack. Then run(), which starts it, watches the clock and stops it.
+The idea:       a glass box for experiments. No internet, no files of yours, and thrown away afterwards.
+"""
+
 import subprocess
 import tempfile
 import uuid
@@ -21,7 +28,7 @@ LOCKS = [
 
 
 class SandboxError(Exception):
-    pass
+    """The code failed, ran too long or printed too much. Nothing outside the box was touched."""
 
 
 def command(code, name):

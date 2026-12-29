@@ -1,3 +1,10 @@
+"""A second, read-only door: other AI programs may look up prices and waiting problems.
+
+Used by:        an MCP client such as Claude Code. MCP is a common plug between AI programs and tools.
+Start reading:  the two functions with @server.tool(). There is no tool to approve, and that is on purpose.
+The idea:       a shop window. You can look in, but not reach in.
+"""
+
 import os
 
 from mcp.server import MCPServer
